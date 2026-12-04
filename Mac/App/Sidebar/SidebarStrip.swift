@@ -1,5 +1,5 @@
 // The strip along the top of the sidebar (screen_projects.c sidebar_top): ＋ New session, then WhatsApp, ✉, ◉ Status with
-// the count of conversations and approvals waiting on you, 📊, as compact icon buttons (⚙ Settings is at the foot's left). WhatsApp's mark is drawn, as no font has it.
+// the count of conversations and approvals waiting on you, 📊, as compact icon buttons (Settings is at the foot's left, drawn as these are). WhatsApp's mark is drawn, as no font has it.
 import SwiftUI
 
 enum StripAction { case newSession, whatsapp, mail, status, usage }
@@ -54,12 +54,14 @@ struct SidebarStrip: View {
 }
 
 /// paint_strip: a raised rounded square, its border the accent when active, dimmer on hover, with the count badge over its
-/// top right corner (`absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-semibold`).
-private struct StripButton<Label: View>: View {
+/// top right corner (`absolute -right-1.5 -top-1.5 min-w-4 rounded-full bg-accent px-1 text-[10px] font-semibold`). The
+/// sidebar's foot draws its buttons with it too; a disabled one does not answer the pointer.
+struct StripButton<Label: View>: View {
     var active: Bool
     var badge = 0
     var action: () -> Void
     @ViewBuilder var label: () -> Label
+    @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
 
     var body: some View {
@@ -71,7 +73,8 @@ private struct StripButton<Label: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { inside in
+        .onHover { over in
+            let inside = over && enabled
             if inside != hovered { if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() } }
             hovered = inside
         }
