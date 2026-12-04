@@ -42,6 +42,8 @@ final class Navigator: ObservableObject {
 
     var root: Screen { stack.first ?? .placeholder }
     var top: Screen { stack.last ?? .placeholder }
+    /// The project of the page on show: the topmost screen on the stack that belongs to one.
+    var shownRepo: String? { stack.reversed().lazy.compactMap(\.repo).first }
     /// The row the sidebar highlights: the detail pane's root screen id.
     var selectedID: String? { root == .placeholder ? nil : root.id }
 

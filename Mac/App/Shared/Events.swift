@@ -28,6 +28,8 @@ extension Notification.Name {
     /// Runs a session operation (`compact`, `clear`, `rename` with compaction settings) through its open conversation, which
     /// shows its progress and errors and reads the session again afterwards: `userInfo["id"]`, `["operation"]`, `["extra"]` (JSON).
     static let conversationSessionOperation = Notification.Name("BriareusConversationSessionOperation")
+    /// ⌘N asked for the cursor in the new session screen it opened, or in the one already on show.
+    static let newSessionFocus = Notification.Name("BriareusNewSessionFocus")
 }
 
 func post(_ name: Notification.Name, _ info: [String: Any] = [:]) {

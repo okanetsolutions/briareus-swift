@@ -93,6 +93,16 @@ enum Screen: Hashable, Identifiable {
         case .sshServers: return "ssh-servers"
         }
     }
+    /// The project the screen belongs to, for those that show one project's work; nil for the rest.
+    var repo: String? {
+        switch self {
+        case .newSession(let repo): return repo
+        case .conversation(_, let session): return session.flatMap { Session(raw: $0).repo }
+        case .board(let repo), .pull(let repo, _, _, _), .pullFiles(let repo, _), .issue(let repo, _): return repo
+        case .webhook(let session), .mailWake(let session), .sessionStats(let session): return Session(raw: session).repo
+        default: return nil
+        }
+    }
     static func == (a: Screen, b: Screen) -> Bool { a.id == b.id }
     func hash(into h: inout Hasher) { h.combine(id) }
 }
