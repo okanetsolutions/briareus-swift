@@ -1,5 +1,5 @@
 // A text block's inline Markdown with its image links drawn as previews in their place (Core's `Markdown.pieces`),
-// and the preview itself: the image fitted to the column, opening in the browser on a click.
+// and the preview itself: the image fitted to the column, opening in a window of its own on a click (ImageViewer.swift).
 import SwiftUI
 
 /// A paragraph, list item or quote: its text as `RichText` draws it, with each image link shown as a `MarkdownImage`.
@@ -26,7 +26,7 @@ struct InlineBlock: View {
 }
 
 /// An image a reply links to, at most 480 by 360 points, fitted and rounded as a card. While it loads a small spinner
-/// holds its place; one that fails to load stays the link it was.
+/// holds its place; one that fails to load stays the link it was. A click opens it in a window of its own.
 struct MarkdownImage: View {
     var url: String
     /// The link's text, read out by VoiceOver and shown if the image fails.
@@ -36,7 +36,7 @@ struct MarkdownImage: View {
         AsyncImage(url: URL(string: url)) { phase in
             switch phase {
             case .success(let image):
-                Button { openWebURL(url) } label: {
+                Button { ImageWindows.shared.open(image, url: url, alt: alt) } label: {
                     image.resizable().scaledToFit()
                         .frame(maxWidth: 480, maxHeight: 360, alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: BriareusRadius.lg))

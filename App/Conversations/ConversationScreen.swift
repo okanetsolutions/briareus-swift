@@ -93,6 +93,7 @@ struct ConversationScreen: View {
             }
             .conversationStartsAtBottom()
             .environment(\.findHighlight, find.highlight)
+            .hostsImageViewer()
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.canvas)
             // Pulling down reads the whole transcript again, in case the saved one drifted from the server's.

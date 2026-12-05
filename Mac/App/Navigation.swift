@@ -122,6 +122,7 @@ final class Navigator: ObservableObject {
         panelSession = nil
         BrowserDock.shared.reset()
         DetachedWindows.shared.closeAll()
+        ImageWindows.shared.closeAll()
         stack = [.placeholder]
         sidebarMode = .projects
         narrowShowsDetail = false
