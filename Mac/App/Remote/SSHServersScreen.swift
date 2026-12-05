@@ -1,4 +1,4 @@
-// The SSH servers page, opened from the sidebar foot's ❯: every SSH server registered in Settings, in a folder per
+// The SSH servers page, opened from the sidebar's foot: every SSH server registered in Settings, in a folder per
 // project down the left, and every open SSH session as tabs over its terminal on the right. A click on a server opens a
 // session to it under its project, so that project's SSH sessions tab shows it too (or returns to the one already open).
 // Sessions run this Mac's OpenSSH client, as the project tab's do (TerminalSession).
