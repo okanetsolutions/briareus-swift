@@ -1,5 +1,5 @@
 // Images in a reply: a block's inline text split around the links that point at an image, so each app draws a
-// preview in their place instead of a link. Both apps draw the same pieces.
+// preview in their place instead of a link, and the zoom of the viewer a preview opens. Both apps draw the same pieces.
 import Foundation
 
 /// A piece of a text block: inline text to lay out as before, or an image to preview.
@@ -65,5 +65,66 @@ extension Markdown {
             spans[k].text = kept
             return
         }
+    }
+}
+
+/// How far an image opened from a preview is zoomed and moved. Both apps' viewers keep one, change it on a pinch, a
+/// drag, a double tap or a zoom button, and draw the image fitted to the viewer, then scaled and offset by it. The viewer's
+/// size (`width`, `height`, in points) bounds the move, so a zoomed image cannot be dragged out of sight.
+struct ImageZoom: Equatable, Sendable {
+    static let minScale = 1.0
+    static let maxScale = 6.0
+    /// What a double tap zooms a fitted image to.
+    static let doubleTapScale = 2.5
+    /// The factor a zoom button multiplies or divides the scale by.
+    static let step = 1.5
+    /// How far down a fitted image is dragged to close the viewer, in points.
+    static let closeDistance = 120.0
+
+    /// 1 is the image fitted to the viewer.
+    private(set) var scale = 1.0
+    /// How far the image's centre is moved from the viewer's, in points.
+    private(set) var x = 0.0
+    private(set) var y = 0.0
+
+    var isZoomed: Bool { scale > Self.minScale + 0.001 }
+    var canZoomIn: Bool { scale < Self.maxScale - 0.001 }
+
+    /// Scaled by `factor` from here (a pinch's magnification since it began) within the limits; back at fit it is centred.
+    func scaled(by factor: Double, width: Double, height: Double) -> ImageZoom {
+        guard factor.isFinite, factor > 0 else { return self }
+        var z = self
+        z.scale = min(max(scale * factor, Self.minScale), Self.maxScale)
+        return z.clamped(width: width, height: height)
+    }
+
+    /// A double tap: a zoomed image goes back to fit, a fitted one zooms in on its centre.
+    func toggled() -> ImageZoom {
+        isZoomed ? ImageZoom() : ImageZoom(scale: Self.doubleTapScale)
+    }
+
+    func zoomedIn(width: Double, height: Double) -> ImageZoom { scaled(by: Self.step, width: width, height: height) }
+    func zoomedOut(width: Double, height: Double) -> ImageZoom { scaled(by: 1 / Self.step, width: width, height: height) }
+
+    /// Moved by a drag's translation since it began. A fitted image does not move.
+    func moved(byX dx: Double, y dy: Double, width: Double, height: Double) -> ImageZoom {
+        guard isZoomed else { return self }
+        var z = self
+        z.x += dx
+        z.y += dy
+        return z.clamped(width: width, height: height)
+    }
+
+    /// Whether a drag of the image ended far enough down to close the viewer: only while it is fitted.
+    func closes(afterDragDown dy: Double) -> Bool { !isZoomed && dy > Self.closeDistance }
+
+    /// Kept to the offsets that leave the scaled image covering the viewer's centre.
+    private func clamped(width: Double, height: Double) -> ImageZoom {
+        var z = self
+        let maxX = max(0, (scale - 1) * width / 2), maxY = max(0, (scale - 1) * height / 2)
+        z.x = min(max(x, -maxX), maxX)
+        z.y = min(max(y, -maxY), maxY)
+        if !z.isZoomed { z.scale = Self.minScale; z.x = 0; z.y = 0 }
+        return z
     }
 }

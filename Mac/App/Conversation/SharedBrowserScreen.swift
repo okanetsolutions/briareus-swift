@@ -75,10 +75,10 @@ final class BrowserWindows: NSObject, NSWindowDelegate {
     static let shared = BrowserWindows()
     private var windows: [String: NSWindow] = [:]
 
-    /// The main window: the one that is neither a browser's nor a panel.
+    /// The main window: the one that is neither a browser's, a page's, an image's nor a panel.
     static var mainWindow: NSWindow? {
         let others = NSApp.windows.filter { w in
-            !(w is NSPanel) && !shared.windows.values.contains { $0 === w } && !DetachedWindows.shared.owns(w) && w.contentView != nil
+            !(w is NSPanel) && !shared.windows.values.contains { $0 === w } && !DetachedWindows.shared.owns(w) && !ImageWindows.shared.owns(w) && w.contentView != nil
         }
         return others.first { $0.identifier?.rawValue.hasPrefix("main") == true } ?? others.first
     }
