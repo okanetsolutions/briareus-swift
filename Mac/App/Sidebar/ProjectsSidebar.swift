@@ -41,7 +41,7 @@ enum SidebarCommon {
     /// The foot's ⚙: Settings take the sidebar's place, as the Windows client's settings page has a sidebar of its own.
     static func openSettings() { Navigator.main.sidebarMode = .settings }
 
-    /// The foot's ❯: every SSH server in a folder per project, to connect to; nil for a token that may not read them.
+    /// The foot's SSH servers button: every SSH server in a folder per project, to connect to; nil for a token that may not read them.
     static var sshServers: (() -> Void)? {
         guard RemoteRegistry.offered else { return nil }
         return { Navigator.main.show(.sshServers) }
