@@ -115,10 +115,11 @@ struct ImageZoom: Equatable, Sendable {
     func zoomedIn(in fit: ImageFit) -> ImageZoom { scaled(by: Self.step, in: fit) }
     func zoomedOut(in fit: ImageFit) -> ImageZoom { scaled(by: 1 / Self.step, in: fit) }
 
-    /// Moved by a drag's translation since it began. A fitted image does not move.
+    /// Moved by a drag's translation since it began, from where it is drawn in `fit` (a rotation or resize may have
+    /// narrowed the limits since it settled). A fitted image does not move.
     func moved(byX dx: Double, y dy: Double, in fit: ImageFit) -> ImageZoom {
         guard isZoomed else { return self }
-        var z = self
+        var z = clamped(to: fit)
         z.x += dx
         z.y += dy
         return z.clamped(to: fit)

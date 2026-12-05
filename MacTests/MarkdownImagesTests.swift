@@ -119,6 +119,16 @@ final class MarkdownImagesTests: XCTestCase {
         XCTAssertFalse(none.toggled().closes(afterDragDown: 1_000))
     }
 
+    func testADragAfterTheViewerNarrowsSettlesWhereItIsDrawn() {
+        let portrait = ImageFit(width: 820, height: 1180, imageWidth: 820, imageHeight: 820)
+        let landscape = ImageFit(width: 1180, height: 820, imageWidth: 820, imageHeight: 820)
+        let zoom = ImageZoom().scaled(by: 3, in: portrait).moved(byX: 2000, y: 0, in: portrait)
+        XCTAssertEqual(zoom.x, 820)
+        let released = zoom.moved(byX: -300, y: 0, in: landscape)
+        XCTAssertEqual(released, zoom.during(pinch: 1, dx: -300, dy: 0, in: landscape))
+        XCTAssertEqual(released.x, 340)
+    }
+
     func testARunningGestureIsDrawnOverTheSettledZoom() {
         let none = ImageZoom()
         XCTAssertEqual(none.during(pinch: 1, dx: 80, dy: 80, in: fit), none)

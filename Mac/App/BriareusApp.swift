@@ -82,12 +82,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// pane.c: Backspace and Escape go back in the detail pane, and ⌥← too (the main loop's Alt+Left), unless a field, the
-    /// terminal or a web page has the keys. Escape is ☑ Select's while it is on, and Settings' sidebar keeps both its own.
+    /// terminal or a web page has the keys. Escape is ☑ Select's while it is on, Settings' sidebar keeps both its own, and an
+    /// image window keeps them to close itself.
     @MainActor
     private static func paneBackKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let back = (event.keyCode == 51 || event.keyCode == 53) && flags.isEmpty || event.keyCode == 123 && flags == .option
-        guard back, let window = event.window, window.isKeyWindow, !(window is NSPanel), window.attachedSheet == nil,
+        guard back, let window = event.window, window.isKeyWindow, !(window is NSPanel), !ImageWindows.shared.owns(window),
+              window.attachedSheet == nil,
               NSApp.modalWindow == nil, Store.shared.connected, Navigator.shared.sidebarMode == .projects else { return false }
         if let responder = window.firstResponder as? NSView {
             var view: NSView? = responder
