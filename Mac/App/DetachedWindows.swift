@@ -89,8 +89,13 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
         DispatchQueue.main.async {
             Navigator.main.adopt(stack, panel: panel)
             Navigator.stacksChanged.send()
-            if let main = BrowserWindows.mainWindow { self.front(main) }
+            self.bringMainForward()
         }
+    }
+
+    /// The main window in front of the others, out of the Dock when it was there.
+    func bringMainForward() {
+        if let main = BrowserWindows.mainWindow { front(main) }
     }
 
     /// Signing out: every window goes.

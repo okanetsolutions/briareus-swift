@@ -263,6 +263,12 @@ private func daysFromCivil(_ year: Int, _ m: Int, _ d: Int) -> Int {
 
 // MARK: - New sessions
 
+/// The project a new session opens on when none was picked (the Mac's ⌘N): the one open in the sidebar, as its ＋ New
+/// session starts on, else the one the page on show belongs to, else the first of the list. Nil when there is none.
+func newSessionRepo(sidebar: String?, shown: String?, first: String?) -> String? {
+    [sidebar, shown, first].lazy.compactMap { $0 }.first { !$0.isEmpty }
+}
+
 /// Where a new session works (the Windows client's workspace chip): a fresh worktree with its own database, the project's
 /// own local checkout, or an orchestrator that plans and coordinates worker sessions and takes no branch.
 enum WorkspaceMode: Equatable, Sendable, CaseIterable {

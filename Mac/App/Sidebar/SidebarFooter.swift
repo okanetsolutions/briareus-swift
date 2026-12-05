@@ -98,21 +98,19 @@ struct SidebarFooter: View {
             Color.clear.frame(height: 6)
             FootRule()
             Color.clear.frame(height: 10)
-            ZStack {
+            HStack(spacing: 12) {
+                FootText(text: "⚙", font: Theme.footnote, color: Theme.muted, action: settings)
+                    .help("Settings").accessibilityLabel("Settings")
+                if let sshServers {
+                    FootText(text: "\u{276F}", font: Theme.footnote, color: Theme.muted, action: sshServers)
+                        .help("SSH servers").accessibilityLabel("SSH servers")
+                }
+                SelectToggle(sessions: sessions)
+                Spacer(minLength: 0)
                 FootText(text: updater.label, font: Theme.caption2, color: updater.highlight ? Theme.accent : Theme.tertiary) { updater.showMenu() }
                     .help("Updates")
-                HStack(spacing: 0) {
-                    FootText(text: "⚙", font: Theme.footnote, color: Theme.muted, action: settings).help("Settings")
-                    Color.clear.frame(width: 12)
-                    if let sshServers {
-                        FootText(text: "\u{276F}", font: Theme.footnote, color: Theme.muted, action: sshServers)
-                            .help("SSH servers").accessibilityLabel("SSH servers")
-                        Color.clear.frame(width: 12)
-                    }
-                    SelectToggle(sessions: sessions)
-                    Spacer(minLength: 8)
-                    FootText(text: "⎋", font: Theme.footnote, color: Theme.muted, action: signOut).help("Sign out")
-                }
+                FootText(text: "⎋", font: Theme.footnote, color: Theme.muted, action: signOut)
+                    .help("Sign out").accessibilityLabel("Sign out")
             }
             .padding(.horizontal, 16)
             Color.clear.frame(height: 12)

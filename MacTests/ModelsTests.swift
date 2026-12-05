@@ -43,6 +43,15 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(WorkspaceMode.orchestrator.noBranchLabel(defaultBranch: nil), "New branch off main")
         XCTAssertEqual(WorkspaceMode.local.menuTitle(hasLocal: false), "\u{2302} Local: no local checkout set in Settings")
     }
+    func testNewSessionOpensOnTheCurrentProject() {
+        // The sidebar's open project first, as its own button starts on; then the page on show; then the list's first.
+        XCTAssertEqual(newSessionRepo(sidebar: "o/side", shown: "o/shown", first: "o/first"), "o/side")
+        XCTAssertEqual(newSessionRepo(sidebar: nil, shown: "o/shown", first: "o/first"), "o/shown")
+        XCTAssertEqual(newSessionRepo(sidebar: nil, shown: nil, first: "o/first"), "o/first")
+        // A record without its repository names no project.
+        XCTAssertEqual(newSessionRepo(sidebar: "", shown: "", first: "o/first"), "o/first")
+        XCTAssertNil(newSessionRepo(sidebar: nil, shown: "", first: nil))
+    }
     func testWorkspaceModesAvailabilityAndBranches() {
         XCTAssertFalse(WorkspaceMode.local.isAvailable(hasLocal: false))
         XCTAssertTrue(WorkspaceMode.local.isAvailable(hasLocal: true))

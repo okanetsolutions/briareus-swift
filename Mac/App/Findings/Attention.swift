@@ -124,7 +124,11 @@ struct AttentionSection: View {
                     if let exp = item.expiresAt { Text("expires \(formatEventTime(exp))").font(Theme.caption).foregroundStyle(Theme.muted) }
                 }
                 if let sid = item.sessionID {
-                    Button("Open the conversation") { Navigator.shared.push(.conversation(id: sid, session: nil)) }
+                    Button("Open the conversation") {
+                        // Carry the item's project so ⌘N on this page opens New session there.
+                        let record: JSON? = item.repo.map { ["id": .string(sid), "status": "", "repo": .string($0)] }
+                        Navigator.shared.push(.conversation(id: sid, session: record))
+                    }
                         .buttonStyle(.plain).font(Theme.footnote).foregroundStyle(Theme.accent)
                 }
                 if let pull = item.pull {
