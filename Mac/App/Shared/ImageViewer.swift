@@ -28,13 +28,19 @@ final class ImageWindows: NSObject, NSWindowDelegate {
         w.contentView = NSHostingView(rootView: ImageViewer(image: image, url: url, alt: alt) { [weak w] in w?.close() }
             .foregroundStyle(Theme.ink).noWritingTools())
         w.delegate = self
+        // Centred on the screen of the window it was opened from.
         if let area = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame {
             w.setContentSize(NSSize(width: min(960, area.width * 0.85), height: min(720, area.height * 0.85)))
+            w.setFrameOrigin(NSPoint(x: area.midX - w.frame.width / 2, y: area.midY - w.frame.height / 2))
+        } else {
+            w.center()
         }
-        w.center()
         windows[url] = w
         w.makeKeyAndOrderFront(nil)
     }
+
+    /// Signing out or a revoked token: the images go with everything else.
+    func closeAll() { for w in Array(windows.values) { w.close() } }
 
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NSWindow, let url = windows.first(where: { $0.value === w })?.key else { return }
@@ -52,25 +58,27 @@ struct ImageViewer: View {
     let close: () -> Void
     /// The zoom between gestures, which the buttons change.
     @State private var zoom = ImageZoom()
-    /// The image area's size, which bounds how far a zoomed image moves.
-    @State private var size = CGSize.zero
+    /// The image area's size and the image's fitted into it, which bound how far a zoomed image moves.
+    @State private var area = CGSize.zero
+    @State private var fitted = CGSize.zero
+
+    private var fit: ImageFit { ImageFit(width: area.width, height: area.height, imageWidth: fitted.width, imageHeight: fitted.height) }
 
     var body: some View {
         VStack(spacing: 0) {
             ImageViewerBar(zoom: zoom, url: url,
-                           zoomOut: { set(zoom.zoomedOut(width: size.width, height: size.height)) },
+                           zoomOut: { set(zoom.zoomedOut(in: fit)) },
                            fit: { set(ImageZoom()) },
-                           zoomIn: { set(zoom.zoomedIn(width: size.width, height: size.height)) })
+                           zoomIn: { set(zoom.zoomedIn(in: fit)) })
             Divider().overlay(Theme.line)
-            GeometryReader { geo in
-                ZoomableImage(image: image, alt: alt, settled: $zoom, width: geo.size.width, height: geo.size.height)
-                    .onAppear { size = geo.size }
-                    .onChange(of: geo.size) { _, s in size = s }
-            }
-            .clipped()
+            ZoomableImage(image: image, alt: alt, settled: $zoom, fit: fit) { fitted = $0 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { area = $0 }
+                .clipped()
         }
         .background(Theme.canvas)
-        .onExitCommand(perform: close)
+        // Esc closes: the window has no focused view for `onExitCommand` to reach, so an unseen button takes the key.
+        .background { Button("Close", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     }
 
     private func set(_ z: ImageZoom) { withAnimation(.easeOut(duration: 0.2)) { zoom = z } }
@@ -103,31 +111,33 @@ private struct ImageViewerBar: View {
     }
 }
 
-/// The image fitted to `width` by `height`, zoomed and moved by a pinch, a drag and a double click.
+/// The image fitted to `fit`'s viewer, zoomed and moved by a pinch, a drag and a double click. `measured` is told the
+/// image's fitted size.
 private struct ZoomableImage: View {
     let image: Image
     let alt: String
     @Binding var settled: ImageZoom
-    let width: Double
-    let height: Double
+    let fit: ImageFit
+    let measured: (CGSize) -> Void
     /// The running pinch's magnification and the running drag's translation, back to 1 and 0 when they end.
     @State private var pinch = 1.0
     @State private var dx = 0.0
     @State private var dy = 0.0
 
     var body: some View {
-        let zoom = settled.scaled(by: pinch, width: width, height: height).moved(byX: dx, y: dy, width: width, height: height)
+        let zoom = settled.during(pinch: pinch, dx: dx, dy: dy, in: fit)
         image.resizable().scaledToFit()
-            .frame(width: width, height: height)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { measured($0) }
+            .frame(width: fit.width, height: fit.height)
             .scaleEffect(zoom.scale)
             .offset(x: zoom.x, y: zoom.y)
             .contentShape(Rectangle())
             .gesture(MagnifyGesture()
                 .onChanged { pinch = $0.magnification }
-                .onEnded { _ in settled = settled.scaled(by: pinch, width: width, height: height); pinch = 1 })
+                .onEnded { _ in settled = settled.scaled(by: pinch, in: fit); pinch = 1 })
             .simultaneousGesture(DragGesture()
                 .onChanged { dx = $0.translation.width; dy = $0.translation.height }
-                .onEnded { _ in settled = settled.moved(byX: dx, y: dy, width: width, height: height); dx = 0; dy = 0 })
+                .onEnded { _ in settled = settled.moved(byX: dx, y: dy, in: fit); dx = 0; dy = 0 })
             .onTapGesture(count: 2) { withAnimation(.easeOut(duration: 0.2)) { settled = settled.toggled() } }
             .accessibilityLabel(alt.isEmpty ? "Image" : alt)
             .accessibilityAddTraits(.isImage)

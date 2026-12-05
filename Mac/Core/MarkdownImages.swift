@@ -68,9 +68,18 @@ extension Markdown {
     }
 }
 
+/// Where a viewer shows an image, in points: the viewer's size and the image's size fitted into it.
+struct ImageFit: Equatable, Sendable {
+    var width: Double
+    var height: Double
+    var imageWidth: Double
+    var imageHeight: Double
+}
+
 /// How far an image opened from a preview is zoomed and moved. Both apps' viewers keep one, change it on a pinch, a
-/// drag, a double tap or a zoom button, and draw the image fitted to the viewer, then scaled and offset by it. The viewer's
-/// size (`width`, `height`, in points) bounds the move, so a zoomed image cannot be dragged out of sight.
+/// drag, a double tap or a zoom button, and draw the image fitted to the viewer, then scaled and offset by it. The
+/// `ImageFit` bounds the move: a zoomed image wider or taller than the viewer moves until its edge meets the viewer's,
+/// and along a side it does not fill it stays centred, so it cannot be dragged out of sight.
 struct ImageZoom: Equatable, Sendable {
     static let minScale = 1.0
     static let maxScale = 6.0
@@ -91,11 +100,11 @@ struct ImageZoom: Equatable, Sendable {
     var canZoomIn: Bool { scale < Self.maxScale - 0.001 }
 
     /// Scaled by `factor` from here (a pinch's magnification since it began) within the limits; back at fit it is centred.
-    func scaled(by factor: Double, width: Double, height: Double) -> ImageZoom {
+    func scaled(by factor: Double, in fit: ImageFit) -> ImageZoom {
         guard factor.isFinite, factor > 0 else { return self }
         var z = self
         z.scale = min(max(scale * factor, Self.minScale), Self.maxScale)
-        return z.clamped(width: width, height: height)
+        return z.clamped(to: fit)
     }
 
     /// A double tap: a zoomed image goes back to fit, a fitted one zooms in on its centre.
@@ -103,25 +112,34 @@ struct ImageZoom: Equatable, Sendable {
         isZoomed ? ImageZoom() : ImageZoom(scale: Self.doubleTapScale)
     }
 
-    func zoomedIn(width: Double, height: Double) -> ImageZoom { scaled(by: Self.step, width: width, height: height) }
-    func zoomedOut(width: Double, height: Double) -> ImageZoom { scaled(by: 1 / Self.step, width: width, height: height) }
+    func zoomedIn(in fit: ImageFit) -> ImageZoom { scaled(by: Self.step, in: fit) }
+    func zoomedOut(in fit: ImageFit) -> ImageZoom { scaled(by: 1 / Self.step, in: fit) }
 
     /// Moved by a drag's translation since it began. A fitted image does not move.
-    func moved(byX dx: Double, y dy: Double, width: Double, height: Double) -> ImageZoom {
+    func moved(byX dx: Double, y dy: Double, in fit: ImageFit) -> ImageZoom {
         guard isZoomed else { return self }
         var z = self
         z.x += dx
         z.y += dy
-        return z.clamped(width: width, height: height)
+        return z.clamped(to: fit)
     }
+
+    /// What is drawn while a pinch and a drag run: this zoom scaled by the pinch's magnification, then moved by the drag's
+    /// translation, both since they began.
+    func during(pinch: Double, dx: Double, dy: Double, in fit: ImageFit) -> ImageZoom {
+        scaled(by: pinch, in: fit).moved(byX: dx, y: dy, in: fit)
+    }
+
+    /// How far down a fitted image follows a drag towards closing the viewer; a zoomed one moves instead.
+    func pull(afterDragDown dy: Double) -> Double { isZoomed ? 0 : max(0, dy) }
 
     /// Whether a drag of the image ended far enough down to close the viewer: only while it is fitted.
     func closes(afterDragDown dy: Double) -> Bool { !isZoomed && dy > Self.closeDistance }
 
-    /// Kept to the offsets that leave the scaled image covering the viewer's centre.
-    private func clamped(width: Double, height: Double) -> ImageZoom {
+    /// Kept to the offsets that leave the scaled image's edges at or beyond the viewer's.
+    private func clamped(to fit: ImageFit) -> ImageZoom {
         var z = self
-        let maxX = max(0, (scale - 1) * width / 2), maxY = max(0, (scale - 1) * height / 2)
+        let maxX = max(0, (scale * fit.imageWidth - fit.width) / 2), maxY = max(0, (scale * fit.imageHeight - fit.height) / 2)
         z.x = min(max(x, -maxX), maxX)
         z.y = min(max(y, -maxY), maxY)
         if !z.isZoomed { z.scale = Self.minScale; z.x = 0; z.y = 0 }

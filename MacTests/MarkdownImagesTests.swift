@@ -70,48 +70,62 @@ final class MarkdownImagesTests: XCTestCase {
 
     // MARK: The viewer's zoom
 
+    /// A 400 by 800 viewer showing a square image, fitted at 400 by 400.
+    private let fit = ImageFit(width: 400, height: 800, imageWidth: 400, imageHeight: 400)
+
     func testPinchStaysWithinTheLimitsAndFitRecentres() {
-        let fit = ImageZoom()
-        XCTAssertFalse(fit.isZoomed)
-        XCTAssertEqual(fit.scaled(by: 0.3, width: 400, height: 800), fit)
-        XCTAssertEqual(fit.scaled(by: 100, width: 400, height: 800).scale, ImageZoom.maxScale)
-        XCTAssertFalse(fit.scaled(by: 100, width: 400, height: 800).canZoomIn)
-        XCTAssertEqual(fit.scaled(by: .nan, width: 400, height: 800), fit)
-        let moved = fit.scaled(by: 3, width: 400, height: 800).moved(byX: 100, y: -50, width: 400, height: 800)
-        XCTAssertEqual(moved.scaled(by: 1 / 3, width: 400, height: 800), fit)
+        let none = ImageZoom()
+        XCTAssertFalse(none.isZoomed)
+        XCTAssertEqual(none.scaled(by: 0.3, in: fit), none)
+        XCTAssertEqual(none.scaled(by: 100, in: fit).scale, ImageZoom.maxScale)
+        XCTAssertFalse(none.scaled(by: 100, in: fit).canZoomIn)
+        XCTAssertEqual(none.scaled(by: .nan, in: fit), none)
+        let moved = none.scaled(by: 3, in: fit).moved(byX: 100, y: -50, in: fit)
+        XCTAssertEqual(moved.scaled(by: 1 / 3, in: fit), none)
     }
 
-    func testAZoomedImageMovesOnlyAsFarAsItCovers() {
-        let fit = ImageZoom()
-        XCTAssertEqual(fit.moved(byX: 50, y: 50, width: 400, height: 800), fit)
-        let zoomed = fit.scaled(by: 2, width: 400, height: 800)
-        let far = zoomed.moved(byX: 1_000, y: -1_000, width: 400, height: 800)
-        XCTAssertEqual(far.x, 200)
-        XCTAssertEqual(far.y, -400)
-        let near = zoomed.moved(byX: 30, y: 40, width: 400, height: 800)
+    func testAZoomedImageMovesOnlyUntilItsEdgeMeetsTheViewers() {
+        let none = ImageZoom()
+        XCTAssertEqual(none.moved(byX: 50, y: 50, in: fit), none)
+        // At 3 the image is 1200 square: 400 to spare on each side across, 200 above and below.
+        let zoomed = none.scaled(by: 3, in: fit)
+        let far = zoomed.moved(byX: 1_000, y: -1_000, in: fit)
+        XCTAssertEqual([far.x, far.y], [400, -200])
+        let near = zoomed.moved(byX: 30, y: 40, in: fit)
         XCTAssertEqual([near.x, near.y], [30, 40])
-        // Zooming back out pulls the image back in.
-        let out = far.scaled(by: 0.75, width: 400, height: 800)
-        XCTAssertEqual([out.x, out.y], [100, -200])
+        // At 1.5 it is 600 square: it still moves across but stays centred down the taller viewer.
+        let out = far.scaled(by: 0.5, in: fit)
+        XCTAssertEqual([out.x, out.y], [100, 0])
+        XCTAssertEqual(none.scaled(by: 1.5, in: fit).moved(byX: 0, y: 500, in: fit).y, 0)
     }
 
     func testDoubleTapAndButtonsZoomInAndBack() {
-        let fit = ImageZoom()
-        let tapped = fit.toggled()
+        let none = ImageZoom()
+        let tapped = none.toggled()
         XCTAssertTrue(tapped.isZoomed)
         XCTAssertEqual(tapped.scale, ImageZoom.doubleTapScale)
-        XCTAssertEqual(tapped.moved(byX: 40, y: 0, width: 400, height: 800).toggled(), fit)
-        let inOnce = fit.zoomedIn(width: 400, height: 800)
+        XCTAssertEqual(tapped.moved(byX: 40, y: 0, in: fit).toggled(), none)
+        let inOnce = none.zoomedIn(in: fit)
         XCTAssertEqual(inOnce.scale, ImageZoom.step)
-        XCTAssertEqual(inOnce.zoomedOut(width: 400, height: 800), fit)
-        XCTAssertEqual(fit.zoomedOut(width: 400, height: 800), fit)
+        XCTAssertEqual(inOnce.zoomedOut(in: fit), none)
+        XCTAssertEqual(none.zoomedOut(in: fit), none)
     }
 
     func testOnlyAFittedImageDraggedFarDownCloses() {
-        let fit = ImageZoom()
-        XCTAssertTrue(fit.closes(afterDragDown: ImageZoom.closeDistance + 1))
-        XCTAssertFalse(fit.closes(afterDragDown: ImageZoom.closeDistance - 1))
-        XCTAssertFalse(fit.closes(afterDragDown: -500))
-        XCTAssertFalse(fit.toggled().closes(afterDragDown: 1_000))
+        let none = ImageZoom()
+        XCTAssertTrue(none.closes(afterDragDown: ImageZoom.closeDistance + 1))
+        XCTAssertFalse(none.closes(afterDragDown: ImageZoom.closeDistance - 1))
+        XCTAssertFalse(none.closes(afterDragDown: -500))
+        XCTAssertFalse(none.toggled().closes(afterDragDown: 1_000))
+    }
+
+    func testARunningGestureIsDrawnOverTheSettledZoom() {
+        let none = ImageZoom()
+        XCTAssertEqual(none.during(pinch: 1, dx: 80, dy: 80, in: fit), none)
+        let live = none.during(pinch: 3, dx: 80, dy: 1_000, in: fit)
+        XCTAssertEqual([live.scale, live.x, live.y], [3, 80, 200])
+        XCTAssertEqual(none.pull(afterDragDown: 90), 90)
+        XCTAssertEqual(none.pull(afterDragDown: -90), 0)
+        XCTAssertEqual(live.pull(afterDragDown: 90), 0)
     }
 }

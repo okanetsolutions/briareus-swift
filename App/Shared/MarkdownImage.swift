@@ -28,13 +28,18 @@ struct MarkdownImage: View {
     let url: String
     /// The link's text, read out by VoiceOver and shown if the image fails.
     let alt: String
+    /// The viewer host above, which keeps the viewer open even if this preview is unloaded.
+    @Environment(\.openImage) private var openImage
+    /// The viewer opened from here when no host is above.
     @State private var viewing = false
 
     var body: some View {
         AsyncImage(url: URL(string: url)) { phase in
             switch phase {
             case .success(let image):
-                Button { viewing = true } label: {
+                Button {
+                    if let openImage { openImage(ViewedImage(image: image, url: url, alt: alt)) } else { viewing = true }
+                } label: {
                     image.resizable().scaledToFit()
                         .frame(maxWidth: 480, maxHeight: 360, alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: BriareusRadius.lg, style: .continuous))
