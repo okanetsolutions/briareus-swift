@@ -32,7 +32,10 @@ struct ConversationComposer: View {
             HStack(spacing: 8) {
                 if files.supported { AttachMenu(files: files, enabled: !model.busy) }
                 if SavedPrompts.offered {
-                    SavedPromptsButton(repo: s.repo, enabled: !model.busy) { draft.text = $0.inserted(into: draft.text) }
+                    SavedPromptsButton(repo: s.repo, enabled: !model.busy) {
+                        draft.text = $0.inserted(into: draft.text)
+                        focused.wrappedValue = true
+                    }
                 }
                 if store.canTranscribe { VoiceNoteControls(voice: model.voice) }
                 if !note.isEmpty {

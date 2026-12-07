@@ -95,7 +95,10 @@ struct NewConversationSheet: View {
             HStack(spacing: 8) {
                 if model.files.supported { AttachMenu(files: model.files, enabled: !model.busy) }
                 if SavedPrompts.offered {
-                    SavedPromptsButton(repo: model.repo, enabled: !model.busy) { model.prompt = $0.inserted(into: model.prompt) }
+                    SavedPromptsButton(repo: model.repo, enabled: !model.busy) {
+                        model.prompt = $0.inserted(into: model.prompt)
+                        promptFocused = true
+                    }
                 }
                 Spacer(minLength: 0)
                 if store.canTranscribe { VoiceNoteControls(voice: model.voice, enabled: !model.busy) }
