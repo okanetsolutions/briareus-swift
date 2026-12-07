@@ -61,11 +61,7 @@ private struct SavedPromptsMenu: View {
     let choose: (SavedPrompt) -> Void
     var body: some View {
         Menu {
-            ForEach(prompts) { p in
-                Button { choose(p) } label: {
-                    if p.everywhere { Label(p.title, systemImage: "globe") } else { Text(p.title) }
-                }
-            }
+            SavedPromptItems(prompts: prompts, choose: choose)
         } label: {
             Label("Saved prompts", systemImage: "books.vertical")
         }
