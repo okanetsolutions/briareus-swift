@@ -1,6 +1,6 @@
-// The conversation's composer, as the Mac's ConversationFooter (`#composer-wrap`): the files, the text, 📎, the
-// microphone and send, or ■ to stop the agent while nothing is typed; under it what a message sent now does. A closed or
-// read-only conversation shows a box that says so, with Reopen.
+// The conversation's composer, as the Mac's ConversationFooter (`#composer-wrap`): the files, the text, 📎, 📚 (the
+// saved prompts), the microphone and send, or ■ to stop the agent while nothing is typed; under it what a message sent
+// now does. A closed or read-only conversation shows a box that says so, with Reopen.
 import SwiftUI
 
 struct ConversationComposer: View {
@@ -31,6 +31,9 @@ struct ConversationComposer: View {
                 .lineLimit(1...8).focused(focused).accessibilityIdentifier("messageInput")
             HStack(spacing: 8) {
                 if files.supported { AttachMenu(files: files, enabled: !model.busy) }
+                if SavedPrompts.offered {
+                    SavedPromptsButton(repo: s.repo, enabled: !model.busy) { draft.text = $0.inserted(into: draft.text) }
+                }
                 if store.canTranscribe { VoiceNoteControls(voice: model.voice) }
                 if !note.isEmpty {
                     Label(note, systemImage: s.isActive ? (s.liveInput ? "bolt.fill" : "clock") : files.uploading ? "arrow.up.circle" : "text.cursor")
