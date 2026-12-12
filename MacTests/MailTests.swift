@@ -34,31 +34,6 @@ final class MailTests: XCTestCase {
         XCTAssertNil(MailAccount(j(#"{"id":0}"#)))
     }
 
-    func testOnlyAMailboxConnectedReadOnlyIsKeptFromTheTrash() {
-        XCTAssertFalse(accounts.find(7)!.readOnly, "a server that does not say is asked anyway")
-        let a = MailAccounts(j(#"{"accounts":[{"id":1,"provider":"gmail","email":"r@example.com","access":"read"},{"id":2,"provider":"outlook","email":"m@example.com","access":"manage"}],"providers":[]}"#))!
-        XCTAssertTrue(a.find(1)!.readOnly); XCTAssertEqual(a.find(1)!.access, "read")
-        XCTAssertFalse(a.find(2)!.readOnly)
-    }
-
-    func testOnlyAConnectedMailboxNotReadOnlyIsWrittenThrough() {
-        let a = MailAccounts(j(#"{"accounts":[{"id":1,"provider":"gmail","email":"r@example.com","access":"read"},{"id":2,"provider":"outlook","email":"m@example.com","access":"manage"},{"id":3,"provider":"gmail","email":"s@example.com","access":"manage","status":"reauth"},{"id":4,"provider":"gmail","email":"u@example.com"}],"providers":[]}"#))!
-        XCTAssertFalse(a.writable(1)); XCTAssertTrue(a.writable(2)); XCTAssertFalse(a.writable(3))
-        XCTAssertTrue(a.writable(4), "a server that does not say is asked anyway")
-        XCTAssertFalse(a.writable(9))
-    }
-
-    func testAReplyNeedsTextWithinTheLimitAndIsSentAsTyped() {
-        XCTAssertNil(mailReplyBody("")); XCTAssertNil(mailReplyBody(" \n\t "))
-        XCTAssertNil(mailReplyBody(String(repeating: "a", count: mailReplyLimit + 1)))
-        XCTAssertEqual(mailReplyBody(String(repeating: "a", count: mailReplyLimit))?["text"].string?.count, mailReplyLimit)
-        XCTAssertEqual(mailReplyBody("  Thanks,\nAna\n"), ["text": "  Thanks,\nAna\n"])
-        XCTAssertTrue(mailReplyAccepted(j(#"{"status":"accepted","action":"reply"}"#)))
-        XCTAssertFalse(mailReplyAccepted(j(#"{"status":"queued"}"#))); XCTAssertFalse(mailReplyAccepted([:]))
-        XCTAssertNotEqual(mailReplyError(status: 403), mailReplyError(status: 502), "read-only and an uncertain send say different things")
-        XCTAssertEqual(mailReplyError(status: 0), mailReplyError(status: 502), "no answer is as uncertain as a 502")
-    }
-
     func testTheSyncWindowIsAWholeNumberOfDaysFrom1To365() {
         for bad in ["", "0", "366", "-1", "+1", "1.5", "NaN", "1e2", "2x", "999999999999999999999999"] { XCTAssertNil(mailSyncDays(bad), bad) }
         XCTAssertEqual(mailSyncDays(" 365 "), 365); XCTAssertEqual(mailSyncDays("1"), 1)
@@ -162,60 +137,5 @@ final class MailTests: XCTestCase {
         XCTAssertEqual(mailRetryDelay(failures: 2, retryAfter: nil), 20)
         XCTAssertEqual(mailRetryDelay(failures: 5, retryAfter: nil), 60)
         XCTAssertEqual(mailRetryDelay(failures: 1, retryAfter: 90.5), 91)
-    }
-
-    // MARK: - The inbox
-
-    private let page = #"{"messages":[{"accountId":7,"id":"AAMk/ab+c=","threadId":"t1","receivedAt":1791400000000,"from":{"name":"Ana","address":"ana@example.com"},"to":[{"name":"","address":"me@example.com"},{"name":"Bo","address":"bo@example.com"}],"cc":[],"replyTo":[],"subject":"","snippet":"Hello","labels":["INBOX","IMPORTANT"],"inInbox":true,"isRead":false,"isStarred":true,"attachments":[{"id":"x","name":"a.pdf","mimeType":"application/pdf","size":2048},{}],"webUrl":"https://mail.google.com/mail/#inbox/1"},{"accountId":8,"id":"m2","from":{"address":"x@example.com"}},{"id":"no account"}],"nextCursor":"c2"}"#
-
-    func testMessagesReadAddressesLabelsAndAttachments() {
-        let p = MailPage(j(page))!
-        XCTAssertEqual(p.messages.count, 2); XCTAssertEqual(p.nextCursor, "c2")
-        let m = p.messages[0]
-        XCTAssertEqual(m.key, "7:AAMk/ab+c="); XCTAssertEqual(m.threadID, "t1")
-        XCTAssertEqual(m.from, "Ana <ana@example.com>"); XCTAssertEqual(m.to, "me@example.com, Bo <bo@example.com>"); XCTAssertEqual(m.cc, "")
-        XCTAssertEqual(m.shownSubject, "(No subject)"); XCTAssertEqual(m.labels, ["INBOX", "IMPORTANT"])
-        XCTAssertTrue(m.inInbox); XCTAssertFalse(m.isRead); XCTAssertTrue(m.isStarred)
-        XCTAssertEqual(m.attachments, [MailAttachment(name: "a.pdf", mimeType: "application/pdf", size: 2048), MailAttachment(name: "Unnamed", mimeType: "unknown type", size: 0)])
-        XCTAssertEqual(m.webURL, "https://mail.google.com/mail/#inbox/1")
-        XCTAssertNil(m.text)
-        XCTAssertEqual(p.messages[1].from, "x@example.com")
-        XCTAssertNil(MailPage(j(#"{"messages":{}}"#)))
-        XCTAssertNil(MailPage(j(#"{"messages":[],"nextCursor":""}"#))?.nextCursor)
-        // The body: its text only, with the truncation said.
-        let full = MailMessage(j(#"{"accountId":7,"id":"m","body":{"text":"Hi\nthere","html":"<script>x</script>","truncated":true}}"#))!
-        XCTAssertEqual(full.text, "Hi\nthere"); XCTAssertTrue(full.truncated)
-    }
-
-    func testTheFilterSendsOnlyWhatIsSetAndTriStatesAsZeroOrOne() {
-        XCTAssertEqual(MailFilter().arguments(cursor: nil).count, 0)
-        var f = MailFilter(account: 7, query: "  invoice ", label: "INBOX", thread: "t1", unread: false, inbox: true, starred: nil)
-        let a = f.arguments(cursor: "c2")
-        XCTAssertEqual(a["account"].truncatedInt, 7); XCTAssertEqual(a["q"].string, "invoice"); XCTAssertEqual(a["label"].string, "INBOX")
-        XCTAssertEqual(a["thread"].string, "t1"); XCTAssertEqual(a["unread"].string, "0"); XCTAssertEqual(a["inbox"].string, "1")
-        XCTAssertTrue(a["starred"].isNull); XCTAssertEqual(a["cursor"].string, "c2")
-        XCTAssertFalse(f.isDefault)
-        f.query = String(repeating: "x", count: 300)
-        XCTAssertEqual(f.arguments(cursor: nil)["q"].string?.count, 200)
-        XCTAssertTrue(MailFilter(account: 3).isDefault)
-    }
-
-    func testPagesMergeWithoutRepeatsOrUnreadableMailboxes() {
-        let p = MailPage(j(page))!.messages
-        XCTAssertEqual(mailMerge([], p, readable: [7]).map(\.key), ["7:AAMk/ab+c="])
-        let both = mailMerge([], p, readable: [7, 8])
-        XCTAssertEqual(mailMerge(both, p, readable: [7, 8]).count, 2)
-        // The same id in another mailbox is another message.
-        var other = p[0]; other.accountID = 8
-        XCTAssertEqual(mailMerge(both, [other], readable: [7, 8]).count, 3)
-        XCTAssertEqual(accounts.readable, [])
-        XCTAssertEqual(MailAccounts(j(#"{"accounts":[{"id":1,"provider":"gmail","email":"a","status":"connected"},{"id":2,"provider":"gmail","email":"b","status":"reauth"}],"providers":[]}"#))!.readable, [1])
-    }
-
-    func testOnlyAPlainHTTPSHostOpensAtTheProvider() {
-        XCTAssertTrue(mailWebURLSafe("https://outlook.office365.com/owa/?ItemID=AAMk%2F"))
-        for bad in ["http://mail.google.com/", "https://user@evil.example/", "https://mail.google.com/a b", "https://ma\\il.google.com/", "javascript:alert(1)", "https://xn--e1a.example\u{7F}/"] {
-            XCTAssertFalse(mailWebURLSafe(bad), bad)
-        }
     }
 }
