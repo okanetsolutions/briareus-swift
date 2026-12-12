@@ -37,8 +37,6 @@ enum Screen: Hashable, Identifiable {
     case envoyerAccountSettings(row: JSON?, defaults: JSON?)
     /// A mailbox the server keeps synced, or (nil) adding one.
     case mailSettings(id: Int?)
-    /// The synced mail.
-    case mail
     /// The server's maintenance and workspaces, and its prompt templates.
     case serverSettings
     case templatesSettings
@@ -79,7 +77,6 @@ enum Screen: Hashable, Identifiable {
         case .mcpServerSettings(let row, _): return "mcp-server:\(row?["id"].int.map(String.init) ?? "new")"
         case .envoyerAccountSettings(let row, _): return "envoyer-account:\(row?["id"].int.map(String.init) ?? "new")"
         case .mailSettings(let id): return id.map { "mail-settings:\($0)" } ?? "mail-settings"
-        case .mail: return "mail"
         case .serverSettings: return "settings-server"
         case .templatesSettings: return "settings-templates"
         case .webhook(let session): return "webhook:\(session["id"].string ?? "")"

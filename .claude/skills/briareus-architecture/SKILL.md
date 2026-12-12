@@ -37,7 +37,7 @@ View (`App/**`, `Mac/App/**`) -> Model (`@MainActor ObservableObject`, `*Model.s
 | CarPlay | `Car/` | n/a | `CarText.swift` |
 | SSH, SFTP, DB, terminal | n/a | `Remote/` | `SFTP*.swift`, `SQL.swift`, `VT.swift`, `TerminalInput.swift` |
 | Files tab | n/a | `Board/ProjectFilesTab.swift`, `Board/FilesNavigator.swift` | `RepoFiles.swift`, `RepoIndex.swift`, `CodeSymbols.swift`, `CodeHighlight.swift` |
-| Mail | n/a | `Mail/` | `Mail.swift` |
+| Mail accounts | n/a | `Settings/MailSettingsScreen.swift` | `Mail.swift` |
 
 ## Component catalog
 

@@ -25,7 +25,6 @@ struct ScreenView: View {
         case .mcpServerSettings(let row, let defaults): McpServerSettingsScreen(row: row, defaults: defaults)
         case .envoyerAccountSettings(let row, let defaults): EnvoyerAccountSettingsScreen(row: row, defaults: defaults)
         case .mailSettings(let id): MailSettingsScreen(accountID: id).id(id ?? 0)
-        case .mail: MailScreen()
         case .serverSettings: ServerSettingsScreen()
         case .templatesSettings: TemplatesSettingsScreen()
         case .webhook(let session): WebhookScreen(session: session)

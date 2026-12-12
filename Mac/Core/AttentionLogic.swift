@@ -4,7 +4,7 @@ import Foundation
 // MARK: - Waiting on the operator
 
 /// One thing the server says is waiting on the operator (`GET /attention`): a question, a session that failed or was
-/// interrupted, a QA loop that stopped, a paused webhook, an SSH command or Slack message an agent asks approval for, or a
+/// interrupted, a paused webhook, an SSH command or Slack message an agent asks approval for, or a
 /// pull request whose code review waits on a person (`review-limit`, `review-status`, `review-approval`).
 struct AttentionItem: Equatable, Sendable, Identifiable {
     var id: String
@@ -77,8 +77,6 @@ struct AttentionItem: Equatable, Sendable, Identifiable {
         switch kind {
         case "question": return "Question"
         case "recovery": return "Stopped"
-        case "qa-failed": return "QA failed"
-        case "qa-verdict": return "QA unread"
         case "webhook-paused": return "Webhook paused"
         case "ssh": return "SSH approval"
         case "slack": return "Slack approval"

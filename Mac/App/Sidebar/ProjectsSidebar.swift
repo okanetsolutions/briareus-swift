@@ -33,7 +33,7 @@ enum SidebarCommon {
         case .newSession: nav.show(.newSession(repo: newSessionRepo))
         case .usage: nav.show(.usage)
         case .whatsapp: nav.show(.webApp(.whatsapp))
-        case .mail: nav.show(MailInboxModel.offered ? .mail : .mailSettings(id: nil))
+        case .mail: nav.show(.mailSettings(id: nil))
         case .status: nav.show(.status)
         }
     }

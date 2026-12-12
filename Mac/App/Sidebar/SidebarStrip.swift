@@ -33,12 +33,11 @@ struct SidebarStrip: View {
             }
             StripButton(active: selected == "whatsapp", action: { action(.whatsapp) }) { WhatsAppMark() }
                 .frame(width: Self.iconWidth).help("WhatsApp")
-            // The synced mail, on a server that has it for an Admin token.
-            if MailInboxModel.offered || MailSettingsModel.offered {
-                StripButton(active: selected == "mail" || selected == "mail-settings", action: { action(.mail) }) {
-                    emoji("✉", active: selected == "mail" || selected == "mail-settings")
+            if MailSettingsModel.offered {
+                StripButton(active: selected == "mail-settings", action: { action(.mail) }) {
+                    emoji("✉", active: selected == "mail-settings")
                 }
-                .frame(width: Self.iconWidth).help("Mail")
+                .frame(width: Self.iconWidth).help("Mail accounts")
             }
             StripButton(active: selected == "status", badge: needsYou + approvals, action: { action(.status) }) { emoji("◉", active: selected == "status") }
                 .frame(width: Self.iconWidth).help("Status: what waits for you and what is working")
