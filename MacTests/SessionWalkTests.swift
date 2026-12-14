@@ -5,6 +5,28 @@ import XCTest
 final class SessionWalkTests: XCTestCase {
     private func sessions(_ text: String) -> [Session] { Session.parseList(j(text)) ?? [] }
 
+    func testListeningAndSpeakingHaveDistinctPresentations() {
+        XCTAssertEqual(WalkPhase.listening.symbol, "mic.fill")
+        XCTAssertEqual(WalkPhase.listening.tone, .accent)
+        XCTAssertEqual(WalkPhase.speaking.symbol, "speaker.wave.2.fill")
+        XCTAssertNil(WalkPhase.speaking.tone)
+        for phase in [WalkPhase.idle, .starting, .ending] {
+            XCTAssertNil(phase.symbol)
+            XCTAssertNil(phase.tone)
+        }
+    }
+
+    func testLongSpeechAlwaysLeavesRoomForCommands() {
+        let end = ContinuousClock.now
+        let later = end.advanced(by: .seconds(60))
+        for phase in [WalkPhase.idle, .starting, .speaking, .ending] {
+            XCTAssertFalse(phase.mayAnnounce(after: end, now: later))
+        }
+        XCTAssertTrue(WalkPhase.listening.mayAnnounce(after: nil, now: end))
+        XCTAssertFalse(WalkPhase.listening.mayAnnounce(after: end, now: end.advanced(by: .seconds(4))))
+        XCTAssertTrue(WalkPhase.listening.mayAnnounce(after: end, now: later))
+    }
+
     func testCommandsRecognizeSpanishBetweenUtterances() {
         XCTAssertEqual(WalkCommand("Hola, ¿cómo vamos?"), .overview)
         XCTAssertEqual(WalkCommand("¿Cómo va todo?"), .overview)

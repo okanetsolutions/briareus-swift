@@ -1,6 +1,36 @@
 // A spoken tour of the sessions. Only the current walk's snapshots are compared, never a saved list from another day.
 import Foundation
 
+/// What the walk screen shows and when an automatic update may take the floor.
+enum WalkPhase: Equatable, Sendable {
+    case idle, starting, listening, speaking, ending
+
+    var label: String {
+        switch self {
+        case .idle: return "Escucha un resumen y los cambios de tus sesiones, incluso con el iPhone bloqueado. El micrófono permanece activo durante el paseo. Los comandos se reconocen en el iPhone y el audio no se guarda ni se envía."
+        case .starting: return "Preparando el micrófono…"
+        case .listening: return "Te escucho"
+        case .speaking: return "Leyendo novedades"
+        case .ending: return "Terminando el paseo…"
+        }
+    }
+
+    var symbol: String? {
+        switch self {
+        case .listening: return "mic.fill"
+        case .speaking: return "speaker.wave.2.fill"
+        default: return nil
+        }
+    }
+
+    var tone: RowTone? { self == .listening ? .accent : nil }
+
+    /// Reserve time for a voice command after each announcement, even on a busy server.
+    func mayAnnounce(after lastSpeech: ContinuousClock.Instant?, now: ContinuousClock.Instant) -> Bool {
+        self == .listening && (lastSpeech.map { now >= $0.advanced(by: .seconds(5)) } ?? true)
+    }
+}
+
 enum WalkCommand: Equatable, Sendable {
     case overview, waiting, working, failed, next, repeatLast, stop, find(String)
 

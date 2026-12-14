@@ -5,13 +5,13 @@ import Foundation
 @MainActor
 final class WalkModel: ObservableObject {
     static let shared = WalkModel()
-    enum Phase { case idle, starting, listening, speaking, ending }
-    @Published private(set) var phase = Phase.idle
+    @Published private(set) var phase = WalkPhase.idle
     @Published private(set) var announcement = ""
     @Published private(set) var error: String?
 
     private var walk = SessionWalk()
     private var audio: WalkAudio?
+    private var lastSpeech: ContinuousClock.Instant?
     private var work: Task<Void, Never>?
     private var signOut: AnyCancellable?
     private let store = Store.shared
@@ -31,7 +31,10 @@ final class WalkModel: ObservableObject {
         audio.finishedSpeaking = { [weak self] in
             guard let self else { return }
             if self.phase == .ending { self.stop() }
-            else { self.phase = .listening }
+            else {
+                self.lastSpeech = .now
+                self.phase = .listening
+            }
         }
         work = Task {
             do { try await audio.start() }
@@ -42,6 +45,7 @@ final class WalkModel: ObservableObject {
             guard !Task.isCancelled else { return }
             phase = .listening
             await store.link.poll(every: { 30 }, immediately: true, stopOnUnauthorized: true, untilReady: {
+                guard await self.waitForCommandWindow() else { return false }
                 if self.store.link.current.pausesReads { self.unavailable() }
                 return await self.store.link.untilReachable()
             }) {
@@ -50,14 +54,23 @@ final class WalkModel: ObservableObject {
         }
     }
 
+    /// Keep only one poll in flight. A command can also arrive while the request is out.
+    private func waitForCommandWindow() async -> Bool {
+        while !Task.isCancelled && !phase.mayAnnounce(after: lastSpeech, now: .now) {
+            try? await Task.sleep(for: .milliseconds(250))
+        }
+        return !Task.isCancelled
+    }
+
     private func refresh() async throws {
+        guard await waitForCommandWindow() else { return }
         do {
             let answer = try await store.call("sessions")
-            try Task.checkCancellation()
+            guard await waitForCommandWindow() else { return }
             guard let list = Session.parseList(listOf(answer, "sessions")) else { throw APIError(.nonJSON) }
             if let report = walk.update(list, projects: ProjectsModel.shared.projects) { speak(report) }
         } catch {
-            if !Task.isCancelled { unavailable() }
+            if await waitForCommandWindow() { unavailable() }
             throw error
         }
     }
@@ -78,7 +91,7 @@ final class WalkModel: ObservableObject {
     }
 
     private func speak(_ text: String) {
-        guard phase == .listening || phase == .speaking else { return }
+        guard phase == .listening else { return }
         phase = .speaking
         announcement = text
         audio?.say(text)
@@ -89,6 +102,7 @@ final class WalkModel: ObservableObject {
         work?.cancel(); work = nil
         signOut = nil
         audio?.stop(); audio = nil
+        lastSpeech = nil
         walk = SessionWalk()
         announcement = ""
         error = reason

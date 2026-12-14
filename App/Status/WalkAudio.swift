@@ -61,9 +61,13 @@ final class WalkAudio: NSObject, AVSpeechSynthesizerDelegate {
         guard recognizer != nil else { throw Failure.recognition }
 
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth, .defaultToSpeaker])
+        try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetooth, .allowBluetoothA2DP])
         try session.setActive(true)
         active = true
+        // Only move the phone's own earpiece to speaker. Plugging in headphones supersedes this temporary override.
+        if session.currentRoute.outputs.first?.portType == .builtInReceiver {
+            try session.overrideOutputAudioPort(.speaker)
+        }
         speaker.delegate = self
         speaker.usesApplicationAudioSession = true
         let node = engine.inputNode

@@ -50,13 +50,13 @@ private struct WalkScreen: View {
     }
 
     @ViewBuilder private var status: some View {
-        switch model.phase {
-        case .idle:
-            Text("Escucha un resumen y los cambios de tus sesiones, incluso con el iPhone bloqueado. El micrófono permanece activo durante el paseo. Los comandos se reconocen en el iPhone y el audio no se guarda ni se envía.")
-        case .starting: ProgressView("Preparando el micrófono…")
-        case .listening: Label("Te escucho", systemImage: "mic.fill").foregroundStyle(Theme.accent)
-        case .speaking: Label("Leyendo novedades", systemImage: "speaker.wave.2.fill")
-        case .ending: Text("Terminando el paseo…")
+        let phase = model.phase
+        if phase == .starting {
+            ProgressView(phase.label)
+        } else if let symbol = phase.symbol {
+            Label(phase.label, systemImage: symbol).foregroundStyle(phase.tone.map { Theme.color($0) } ?? Color.primary)
+        } else {
+            Text(phase.label)
         }
     }
 
