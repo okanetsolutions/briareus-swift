@@ -216,7 +216,7 @@ Once the build finishes processing in App Store Connect:
 - **TestFlight, external**: create a group and submit the build for beta review. Reviewers need a server address and a device token to get past pairing; put them in the test information.
 - **App Store**: fill in the listing and the privacy answers, then submit for review with the same demo access.
 
-The app declares that it uses no non-exempt encryption (`ITSAppUsesNonExemptEncryption` is false), so uploads are not held for export compliance. It asks for the microphone only when a voice note is recorded.
+The app declares that it uses no non-exempt encryption (`ITSAppUsesNonExemptEncryption` is false), so uploads are not held for export compliance. Microphone use starts on request for dictation or a hands-free walk.
 
 ### 5. Pair the app with the server
 
@@ -329,6 +329,7 @@ Manual acceptance with a deployed test project:
 - Lose networking during a write; refresh and check the outcome before submitting it again.
 - With the Network Link Conditioner on 100% Loss, verify the offline notice appears on both apps, saved screens stay readable and nothing is asked; switch it off and verify the notice goes and screens refresh within seconds. On Very Bad Network, verify a conversation still updates, more slowly.
 - Test Dynamic Type, VoiceOver, landscape, dark mode, an iPad and a physical iPhone.
+- On an iPhone with Spanish on-device recognition, start Modo paseo from Status with headphones, lock the phone for several minutes, ask for the overview and change a session from running to waiting on another client. Check that the change is announced once, “Terminar paseo” releases the microphone, unplugging headphones stops speech, and denying permission leaves Status usable.
 - In CarPlay, with the phone locked: choose a project and a conversation, dictate a message, answer no and yes when it is shown, and check the Mac app sees it once. Start a conversation, stop the agent, look at a pull request's checks, start an errand on it, check that music comes back after each dictation and that the app never speaks. Check that every list opens from the voice screen and that none goes deeper than two screens.
 - On a Mac, choose a project and a conversation, resize the window, and check the conversation goes on updating with another app in front.
 
@@ -336,6 +337,7 @@ Manual acceptance with a deployed test project:
 
 The iPhone and iPad app has what the Mac app has, except what needs the Mac itself and the lighter lists below: SSH and SFTP sessions (run by the Mac's own `ssh` and `sftp`), the music player and WhatsApp Web. The API offers no push notifications.
 
+- Only iPhone offers **Status → Modo paseo → Iniciar paseo**, a Spanish hands-free briefing for use with the phone in a pocket. It reads the session totals and up to three names at a time, then checks for changes about every 30 seconds while the walk runs, even with the screen locked. It needs microphone permission and Spanish on-device speech recognition. Between announcements say “¿Cómo vamos?”, “¿Quién me necesita?”, “En marcha”, “¿Qué falló?”, “¿Cómo va facturación?” (a project or session name), “Siguiente”, “Repite” or “Terminar paseo”. This mode only reads session information. The microphone stays active until stopped, the screen is dismissed, the connection is forgotten, headphones disconnect, CarPlay starts or audio is interrupted.
 - A project's conversation list on the iPhone and iPad is kept light: a row opens its conversation (on an iPad, holding it also offers Open in New Window), and there is no ☑ Select for closing or deleting several at once, as the Mac's sidebar has. A conversation's own menu renames, pins, closes, reopens and deletes it.
 - A conversation keeps its place in that list while it works, so one working beyond the first 50 rows shows after Show more; the Status tab lists every working conversation.
 - In a car the agent's replies are not shown or read aloud: the screen says what a conversation is doing and what it asks, and the transcript, file changes and diffs stay on the phone. Search, and a branch that is not on the list, need the phone too, as does pairing.
@@ -356,5 +358,6 @@ The iPhone and iPad app has what the Mac app has, except what needs the Mac itse
 - No shared secret is built into the app. Each device holds its own token, in Keychain, scoped by canonical server origin and never leaving the device. On a Mac it is readable [while unlocked](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly); on an iPhone or iPad [from the first unlock after a restart](https://developer.apple.com/documentation/security/ksecattraccessibleafterfirstunlockthisdeviceonly), since in a car the app runs with the phone locked.
 - Only the server origin is saved in UserDefaults; the privacy manifest declares that use.
 - Saved responses live in the app's Caches directory, [protected until the first unlock after a restart](https://developer.apple.com/documentation/foundation/fileprotectiontype/completeuntilfirstuserauthentication) for the same reason, and are left out of backups. They are erased when the connection is forgotten, revoked, expired or replaced by another device token, and entries untouched for 30 days are dropped.
+- While a walk runs, command audio is processed on the iPhone only. Briareus neither saves it nor sends it to the server. Session titles, project names, states and the last tool name may be spoken aloud.
 - Voice notes, and what is dictated in a car, are sent to your server for transcription and nowhere else by the app.
 - No analytics or third-party tracking SDK is included. Your server processes conversations under its own policies.

@@ -10,6 +10,7 @@ struct StatusScreen: View {
 
     var body: some View {
         List {
+            if UIDevice.current.userInterfaceIdiom == .phone, store.supports("sessions") { WalkEntry() }
             if let error = projects.error ?? projects.sessionsError {
                 ErrorNotice(message: error).listRowBackground(Theme.row)
             }
