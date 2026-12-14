@@ -27,21 +27,7 @@ final class SessionWalkTests: XCTestCase {
         XCTAssertTrue(WalkPhase.listening.mayAnnounce(after: end, now: later))
     }
 
-    func testCommandsRecognizeSpanishBetweenUtterances() {
-        XCTAssertEqual(WalkCommand("Hola, ¿cómo vamos?"), .overview)
-        XCTAssertEqual(WalkCommand("¿Cómo va todo?"), .overview)
-        XCTAssertEqual(WalkCommand("¿QUIÉN ME NECESITA?"), .waiting)
-        XCTAssertEqual(WalkCommand("En marcha"), .working)
-        XCTAssertEqual(WalkCommand("¿Qué falló?"), .failed)
-        XCTAssertEqual(WalkCommand("¿Cómo va la sesión de Facturación?"), .find("facturacion"))
-        XCTAssertEqual(WalkCommand("Siguiente"), .next)
-        XCTAssertEqual(WalkCommand("repite"), .repeatLast)
-        XCTAssertEqual(WalkCommand("Termina el paseo"), .stop)
-        XCTAssertNil(WalkCommand("Manda un mensaje"))
-        XCTAssertNil(WalkCommand("¿cómo va?"))
-    }
-
-    func testShortOverviewAndPagingIgnoreWorkersAndNeverReadMessages() throws {
+    func testShortOverviewIgnoreWorkersAndNeverReadMessages() throws {
         var walk = SessionWalk()
         let rows = sessions(#"""
         [{"id":"a","status":"running","title":"Alfa","lastTool":"XCTest"},
@@ -53,13 +39,6 @@ final class SessionWalkTests: XCTestCase {
         let first = try XCTUnwrap(walk.update(rows, projects: [Project(repo: "org/mobile", label: "Móvil")]))
         for name in ["Zeta", "Móvil", "Alfa", "XCTest", "Beta"] { XCTAssertTrue(first.contains(name)) }
         for name in ["Worker", "Delta", "Private"] { XCTAssertFalse(first.contains(name)) }
-        XCTAssertEqual(walk.reply(.repeatLast), first)
-        XCTAssertTrue(walk.reply(.next).contains("Delta"))
-        XCTAssertFalse(walk.reply(.next).contains("Delta"))
-        XCTAssertTrue(walk.reply(.find("movil")).contains("Zeta"))
-        XCTAssertFalse(walk.reply(.waiting).contains("Alfa"))
-        XCTAssertFalse(walk.reply(.working).contains("Zeta"))
-        XCTAssertFalse(walk.reply(.failed).contains("Worker"))
         XCTAssertNil(walk.update(rows, projects: []))
     }
 
@@ -85,7 +64,7 @@ final class SessionWalkTests: XCTestCase {
         XCTAssertNotNil(walk.update(rows, projects: []))
         XCTAssertNotNil(walk.lostConnection())
         XCTAssertNil(walk.lostConnection())
-        XCTAssertFalse(walk.reply(.repeatLast).contains("Invoices"))
+        XCTAssertTrue(walk.unavailable)
         XCTAssertNotNil(walk.update(rows, projects: []))
         XCTAssertNil(walk.update(rows, projects: []))
         XCTAssertNotNil(walk.lostConnection())

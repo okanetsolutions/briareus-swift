@@ -7,10 +7,10 @@ enum WalkPhase: Equatable, Sendable {
 
     var label: String {
         switch self {
-        case .idle: return "Escucha un resumen y los cambios de tus sesiones, incluso con el iPhone bloqueado. El micrófono permanece activo durante el paseo. Los comandos se reconocen en el iPhone y el audio no se guarda ni se envía."
-        case .starting: return "Preparando el micrófono…"
-        case .listening: return "Te escucho"
-        case .speaking: return "Leyendo novedades"
+        case .idle: return "Habla en español con GPT-Live, incluso con el iPhone bloqueado. OpenAI recibe el audio, los estados de tus sesiones y, al pedir detalles, fragmentos de las respuestas. Se cobra el uso de la API mientras dure la llamada."
+        case .starting: return "Conectando con GPT-Live…"
+        case .listening: return "GPT-Live · Te escucho"
+        case .speaking: return "GPT-Live · Hablando"
         case .ending: return "Terminando el paseo…"
         }
     }
@@ -31,39 +31,10 @@ enum WalkPhase: Equatable, Sendable {
     }
 }
 
-enum WalkCommand: Equatable, Sendable {
-    case overview, waiting, working, failed, next, repeatLast, stop, find(String)
-
-    static func normalize(_ text: String) -> String {
-        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "es"))
-            .split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
-    }
-
-    /// Recognize the end of an utterance even if the recognizer picked up conversation earlier in the walk.
-    init?(_ text: String) {
-        let words = " " + Self.normalize(text)
-        func ends(_ phrases: String...) -> Bool { phrases.contains { words.hasSuffix(" " + $0) } }
-        if ends("terminar paseo", "termina el paseo", "fin del paseo", "detener paseo") { self = .stop }
-        else if ends("como vamos", "como va todo", "resumen", "ponme al dia") { self = .overview }
-        else if ends("quien me necesita", "quien espera", "pendientes") { self = .waiting }
-        else if ends("en marcha", "quien esta trabajando", "quienes estan trabajando") { self = .working }
-        else if ends("que fallo", "que ha fallado", "fallos") { self = .failed }
-        else if ends("siguiente", "dime mas") { self = .next }
-        else if ends("repite", "repetir") { self = .repeatLast }
-        else if let range = words.range(of: " como va ", options: .backwards) {
-            let query = words[range.upperBound...].split(separator: " ")
-                .drop { ["la", "el", "de", "sesion", "proyecto"].contains(String($0)) }.joined(separator: " ")
-            guard !query.isEmpty else { return nil }
-            self = .find(query)
-        } else { return nil }
-    }
-}
-
 struct SessionWalk {
     private var sessions: [Session]?
+    var needsOverview: Bool { sessions == nil }
     private var projects: [Project] = []
-    private var remaining: [String] = []
-    private var last = ""
     private(set) var unavailable = false
 
     /// One warning per outage. Keep the baseline for changes on reconnection, but never speak it as current.
@@ -73,13 +44,13 @@ struct SessionWalk {
         return "No puedo actualizar las sesiones. Te aviso cuando vuelva la conexión."
     }
 
-    mutating func update(_ all: [Session], projects: [Project]) -> String? {
+    mutating func update(_ all: [Session], projects: [Project], requested: Bool = false) -> String? {
         self.projects = projects
         let current = all.filter { $0.parentId == nil }
         let recovered = unavailable
         unavailable = false
         defer { sessions = current }
-        guard let previous = sessions else { return overview(current) }
+        guard let previous = sessions, !requested else { return overview(current) }
         let changes = Self.changes(from: previous, to: current)
         guard !changes.isEmpty else {
             return recovered ? "Conexión recuperada. Sin cambios." : nil
@@ -100,7 +71,7 @@ struct SessionWalk {
         }.sorted { priority($0) < priority($1) }
     }
 
-    private static func priority(_ s: Session) -> Int {
+    static func priority(_ s: Session) -> Int {
         switch s.state {
         case .waiting: return 0
         case .failed: return 1
@@ -110,48 +81,18 @@ struct SessionWalk {
         }
     }
 
-    mutating func reply(_ command: WalkCommand) -> String {
-        if command != .stop {
-            if unavailable { return "Sigo sin poder actualizar las sesiones." }
-            if self.sessions == nil { return "Estoy consultando las sesiones." }
-        }
-        let sessions = self.sessions ?? []
-        switch command {
-        case .overview: return overview(sessions)
-        case .waiting: return page(SessionOverview(sessions).needingYou, empty: "Nadie espera tu respuesta.")
-        case .working: return page(SessionOverview(sessions).working, empty: "No hay sesiones en marcha.")
-        case .failed: return page(sessions.filter { $0.state == .failed }, empty: "No hay sesiones fallidas.")
-        case .repeatLast: return last
-        case .next:
-            let wanted = Set(remaining)
-            let rows = sessions.filter { wanted.contains($0.id) }
-            let byID = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return page(remaining.compactMap { byID[$0] }, empty: "No hay más sesiones en esta lista.")
-        case .find(let query):
-            let matches = sessions.filter { s in
-                !s.isClosed && WalkCommand.normalize("\(project(s)) \(s.displayTitle)").contains(query)
-            }
-            return page(matches, empty: "No encuentro esa sesión.")
-        case .stop: return "Paseo terminado."
-        }
-    }
-
-    private mutating func overview(_ list: [Session]) -> String {
+    private func overview(_ list: [Session]) -> String {
         let o = SessionOverview(list)
         let failed = list.filter { $0.state == .failed }
         let totals = "En marcha, \(o.workingCount). Esperando tu respuesta, \(o.needsYouCount). Con errores, \(failed.count). Listas, \(o.ready)."
         return page(o.needingYou + o.working + failed, intro: totals)
     }
 
-    /// Keep each spoken turn short. The next page resolves IDs against the latest successful read.
-    private mutating func page(_ rows: [Session], intro: String = "", empty: String = "") -> String {
-        remaining = rows.dropFirst(3).map(\.id)
+    private func page(_ rows: [Session], intro: String) -> String {
         var lines = [intro]
-        if rows.isEmpty { lines.append(empty) }
         lines += rows.prefix(3).map(line)
-        if !remaining.isEmpty { lines.append("Quedan \(remaining.count). Di siguiente para continuar.") }
-        last = lines.filter { !$0.isEmpty }.joined(separator: " ")
-        return last
+        if rows.count > 3 { lines.append("Hay otras \(rows.count - 3).") }
+        return lines.joined(separator: " ")
     }
 
     private func project(_ s: Session) -> String {
@@ -161,7 +102,7 @@ struct SessionWalk {
 
     private func line(_ s: Session) -> String {
         let name = [project(s), s.displayTitle].filter { !$0.isEmpty }
-            .map { String(CarText.inline(String($0.prefix(140))).prefix(58)) }.joined(separator: ", ")
+            .map { String(CarText.inline(String($0.prefix(140))).prefix(36)) }.joined(separator: ", ")
         let state: String
         switch s.state {
         case .working:

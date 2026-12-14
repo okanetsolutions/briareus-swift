@@ -16,6 +16,7 @@ struct WalkEntry: View {
 
 private struct WalkScreen: View {
     @ObservedObject private var model = WalkModel.shared
+    @State private var confirmStart = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
 
@@ -29,12 +30,13 @@ private struct WalkScreen: View {
                     }
                     if let error = model.error { ErrorNotice(message: error) }
                 }.listRowBackground(Theme.row)
-                Section("Entre avisos, puedes decir") {
+                Section("Habla con naturalidad") {
                     Text("¿Cómo vamos?")
                     Text("¿Quién me necesita?")
                     Text("¿Cómo va facturación?").accessibilityHint("Usa el nombre de una sesión o proyecto")
-                    Text("En marcha · ¿Qué falló?")
-                    Text("Siguiente · Repite · Terminar paseo")
+                    Text("¿Y qué necesita de mí?")
+                    Text("¿Qué cambió desde que salí?")
+                    Text("Terminar paseo")
                 }.listRowBackground(Theme.row)
             }
             .scrollContentBackground(.hidden).background(Theme.canvas)
@@ -45,6 +47,12 @@ private struct WalkScreen: View {
                 }
             }
             .safeAreaInset(edge: .bottom) { controls }
+        }
+        .alert("¿Iniciar llamada de pago con GPT-Live?", isPresented: $confirmStart) {
+            Button("Cancelar", role: .cancel) {}
+            Button("Iniciar paseo") { model.start() }
+        } message: {
+            Text("OpenAI recibirá el audio y datos de tus sesiones. Se facturará el uso a la cuenta del servidor.")
         }
         .onDisappear { model.stop() }
     }
@@ -63,13 +71,13 @@ private struct WalkScreen: View {
     private var controls: some View {
         VStack(spacing: 12) {
             if model.phase == .idle {
-                Button { model.start() } label: {
-                    Label("Iniciar paseo", systemImage: "headphones").frame(maxWidth: .infinity)
+                Button { confirmStart = true } label: {
+                    Label("Iniciar paseo con GPT-Live", systemImage: "headphones").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent)
             } else {
-                Button("Escuchar resumen") { model.respond(.overview) }
+                Button("Escuchar resumen") { model.requestOverview() }
                     .disabled(model.phase != .listening)
-                Button(role: .destructive) { model.stop() } label: {
+                Button(role: .destructive) { model.end() } label: {
                     Label("Terminar paseo", systemImage: "stop.fill").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent)
             }

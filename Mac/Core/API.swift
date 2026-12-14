@@ -247,6 +247,7 @@ struct APIRoute: Sendable {
         .init(name: "project_board", method: "GET", path: "project-board"),
         .init(name: "project_board_move", method: "POST", path: "project-board/move"),
         // Sessions. The list has no project parameter: a `repo` argument cuts the answer down here instead.
+        .init(name: "live_voice", method: "POST", path: "live-voice"),
         .init(name: "sessions", method: "GET", path: "sessions", filter: "repo", list: "sessions"),
         .init(name: "start_session", method: "POST", path: "sessions"),
         .init(name: "qa", method: "POST", path: "sessions", set: "qa"),
