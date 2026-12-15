@@ -5,7 +5,7 @@ description: Review a proposed PR against this repository's structure rules and 
 
 # Code Review
 
-Adapted from heedly-builder's code-review skill. Standards and Spec reviews stay separate.
+Adapted from oka-core's code-review skill. Standards and Spec reviews stay separate.
 
 ## Prepare the review
 
