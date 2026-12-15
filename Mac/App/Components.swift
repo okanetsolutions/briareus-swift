@@ -1,4 +1,4 @@
-// The Windows client's pieces the screens share: buttons, dots, badges, chips, monograms, notices, sections, segmented pickers,
+// The Windows client's pieces the screens share: buttons, dots, badges, chips, notices, sections, segmented pickers,
 // the tabnav row and a wrapping layout. Sizes are the Windows client's  pixel sizes.
 import AppKit
 import SwiftUI
@@ -150,19 +150,6 @@ struct Chip: View {
             .padding(.horizontal, 6).padding(.vertical, 2)
             .background(Capsule().fill(background))
             .overlay(Capsule().strokeBorder(color, lineWidth: 1))
-    }
-}
-
-/// The square monogram used for projects: the first letter of the repository name on an accent tint.
-struct Monogram: View {
-    var text: String
-    var size: CGFloat = 28
-    var body: some View {
-        let name = text.split(separator: "/").last.map(String.init) ?? text
-        let letter = name.first.map { String($0).uppercased() } ?? "?"
-        Text(letter).font(Theme.monogram).foregroundStyle(Theme.accent)
-            .frame(width: size, height: size)
-            .background(RoundedRectangle(cornerRadius: size * 0.28).fill(Theme.accent.opacity(0.15)))
     }
 }
 

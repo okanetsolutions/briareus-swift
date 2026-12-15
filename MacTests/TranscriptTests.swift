@@ -2,6 +2,12 @@
 import XCTest
 @testable import BriareusMacCore
 
+func transcriptBlocks(_ events: [Event]) -> [TranscriptBlock] {
+    let builder = TranscriptBlockBuilder()
+    builder.append(events[...])
+    return Array(builder.blocks)
+}
+
 final class TranscriptTests: XCTestCase {
     private func line(_ seq: Int, _ kind: String, _ text: String? = nil) -> JSON {
         var value: JSON = ["seq": JSON(seq), "kind": .string(kind)]

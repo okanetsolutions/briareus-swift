@@ -30,8 +30,6 @@ final class CarDictation: NSObject, AVAudioRecorderDelegate {
     private var heard: CheckedContinuation<Data?, Never>?
     private var meter: Task<Void, Never>?
 
-    var isListening: Bool { recorder != nil }
-
     /// Records until the speaker pauses, `finish()` is called or the note's limit is reached.
     /// Answers nil when nothing was said or the dictation was dropped.
     func listen() async throws -> Data? {

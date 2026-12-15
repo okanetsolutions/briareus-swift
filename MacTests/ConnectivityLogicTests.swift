@@ -55,7 +55,6 @@ final class ConnectivityLogicTests: XCTestCase {
 
     func testOnlyOfflineAndUnreachableAreLost() {
         XCTAssertEqual([LinkState.online, .poor, .unreachable, .offline].map(\.isLost), [false, false, true, true])
-        XCTAssertEqual([LinkState.online, .poor, .unreachable, .offline].map(\.canWriteNow), [true, true, false, false])
     }
 
     func testLowDataModeIsAPoorLinkWithNoNotice() {

@@ -9,40 +9,6 @@ enum MarkdownSize {
     var mono: CGFloat { self == .body || self == .callout ? 13 : 12 }
 }
 
-/// Inline Markdown as one attributed string: links in the accent, strikethrough muted, code in the mono font on the sunken colour.
-func richText(_ source: String, size: MarkdownSize = .body, color: Color = Theme.ink, bold: Bool = false) -> AttributedString {
-    var out = AttributedString()
-    for span in Markdown.inline(source) {
-        var a = AttributedString(span.text)
-        var font: Font
-        if span.flags.contains(.code) {
-            font = .system(size: size.mono, design: .monospaced)
-            a.backgroundColor = Theme.sunken
-        } else {
-            font = .system(size: size.size, weight: span.flags.contains(.bold) || bold ? .semibold : .regular)
-            if span.flags.contains(.italic) { font = font.italic() }
-        }
-        a.font = font
-        a.foregroundColor = span.flags.contains(.link) && span.url != nil ? Theme.accent : span.flags.contains(.strike) ? Theme.muted : color
-        if span.flags.contains(.strike) { a.strikethroughStyle = .single }
-        if span.flags.contains(.link), let url = span.url, let u = URL(string: url) { a.link = u }
-        out += a
-    }
-    return out
-}
-
-/// Inline Markdown, wrapped and selectable with the rest of the page (`doc_rich`).
-struct RichText: View {
-    var source: String
-    var size: MarkdownSize = .body
-    var color: Color = Theme.ink
-    var bold = false
-    var body: some View {
-        SelectableText(selectableRich(source, size: size, color: color, bold: bold))
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// Block Markdown (`doc_markdown`); blocks 6px apart. Its texts select as one, and with the page's when it is on one.
 struct MarkdownView: View {
     var source: String
