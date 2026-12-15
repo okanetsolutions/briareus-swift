@@ -13,18 +13,18 @@ enum Keychain {
     }()
 
     /// The device token, one per server origin.
-    static let device = "com.okanetsolutions.briareus.client"
+    private static let device = "com.okanetsolutions.briareus.client"
 
-    private static func query(_ origin: String, _ service: String = device) -> [String: Any] {
+    private static func query(_ origin: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
+         kSecAttrService as String: device,
          kSecAttrAccount as String: origin,
          kSecAttrSynchronizable as String: false,
          // This Mac only: the data protection keychain, where device-only protection holds, not the login keychain.
          kSecUseDataProtectionKeychain as String: dataProtection]
     }
-    static func read(_ origin: String, service: String = device) throws -> String? {
-        var q = query(origin, service)
+    static func read(_ origin: String) throws -> String? {
+        var q = query(origin)
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
@@ -34,8 +34,8 @@ enum Keychain {
         return token
     }
     /// The origins holding a token. Only the attributes are read, so a token outlives the defaults that name its origin.
-    static func origins(service: String = device) -> [String] {
-        var q = query("", service)
+    static func origins() -> [String] {
+        var q = query("")
         q.removeValue(forKey: kSecAttrAccount as String)
         q[kSecReturnAttributes as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitAll
@@ -44,8 +44,8 @@ enum Keychain {
               let items = result as? [[String: Any]] else { return [] }
         return items.compactMap { $0[kSecAttrAccount as String] as? String }.sorted()
     }
-    static func save(_ token: String, origin: String, service: String = device) throws {
-        let q = query(origin, service)
+    static func save(_ token: String, origin: String) throws {
+        let q = query(origin)
         let attributes: [String: Any] = [kSecValueData as String: Data(token.utf8),
                                          kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         let status = SecItemUpdate(q as CFDictionary, attributes as CFDictionary)
@@ -55,8 +55,8 @@ enum Keychain {
         } else if status != errSecSuccess { throw failure(status) }
     }
     @discardableResult
-    static func remove(_ origin: String, service: String = device) -> Bool {
-        let status = SecItemDelete(query(origin, service) as CFDictionary)
+    static func remove(_ origin: String) -> Bool {
+        let status = SecItemDelete(query(origin) as CFDictionary)
         return status == errSecSuccess || status == errSecItemNotFound
     }
     static let failureText = "Could not access the device token in the keychain. Unlock this Mac and try again."

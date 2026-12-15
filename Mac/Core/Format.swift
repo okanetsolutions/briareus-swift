@@ -58,7 +58,6 @@ enum LinkedState: Equatable, Sendable {
         }
     }
 }
-func linkedStateText(_ link: BoardLink) -> String? { LinkedState(link)?.text }
 
 // MARK: - Working indicator
 

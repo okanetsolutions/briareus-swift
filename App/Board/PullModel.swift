@@ -89,7 +89,6 @@ final class PullScreenModel: ObservableObject {
     @Published private(set) var serve = RunServe()
     var runURL: String? { serve.url }
     var runSession: String? { serve.session }
-    var runProfile: String? { serve.profile }
     var runAsked: String? { serve.asked }
     var serveError: String? { serve.error }
     var runBusy: Bool { serve.busy }

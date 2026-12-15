@@ -29,9 +29,6 @@ enum LinkState: Equatable, Sendable {
 
     /// The link is lost (offline, or the server out of reach), as against working, however poorly.
     var isLost: Bool { self == .offline || self == .unreachable }
-
-    /// Whether the link can attempt an immediate write. The caller still checks permissions and server support.
-    var canWriteNow: Bool { !isLost }
 }
 
 /// The link's state, kept as requests end and the path changes.

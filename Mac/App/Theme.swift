@@ -1,5 +1,5 @@
 // The look every Briareus client shares, dark or light as macOS's appearance says: the palette (canvas, sidebar, raise, field,
-// sunken, line, ink, muted, accent), the status colours, the type sizes, the columns and the working indicator all come from
+// sunken, line, ink, muted, accent), the status colours, the type sizes and the columns all come from
 // briareus-contracts (Mac/Core/BriareusTokens.swift, generated there and copied in from its dist/swift/).
 import AppKit
 import SwiftUI
@@ -75,18 +75,17 @@ enum Theme {
 
     // The shared text styles at their pixel sizes: body 15px, the smallest chrome 13px, the sidebar rows 14px, metadata 12px and
     // 11px. The Mac's system font stands in for Segoe UI and its monospaced one for Cascadia Code.
-    private static func font(_ style: BriareusTextStyle, design: Font.Design? = nil) -> Font {
+    private static func font(_ style: BriareusTextStyle) -> Font {
         let weight: Font.Weight
         switch style.weight {
         case ..<450: weight = .regular
         case ..<550: weight = .medium
         default: weight = .semibold
         }
-        let font = Font.system(size: CGFloat(style.size), weight: weight, design: design ?? (style.monospaced ? .monospaced : .default))
+        let font = Font.system(size: CGFloat(style.size), weight: weight, design: style.monospaced ? .monospaced : .default)
         return style.italic ? font.italic() : font
     }
     static let body = font(BriareusType.body)
-    static let bodyMedium = font(BriareusType.bodyMedium)
     static let bodySemibold = font(BriareusType.bodySemibold)
     static let headline = font(BriareusType.headline)
     static let subheadline = font(BriareusType.subheadline)
@@ -97,10 +96,8 @@ enum Theme {
     static let footnote = font(BriareusType.footnote)
     static let footnoteSemibold = font(BriareusType.footnoteSemibold)
     static let caption = font(BriareusType.caption)
-    static let captionMedium = font(BriareusType.captionMedium)
     static let captionSemibold = font(BriareusType.captionSemibold)
     static let caption2 = font(BriareusType.caption2)
-    static let bodyItalic = font(BriareusType.bodyItalic)
     static let mono = font(BriareusType.mono)
     static let monoSmall = font(BriareusType.monoSmall)
     static let monoCaption2 = font(BriareusType.monoCaption2)
@@ -109,8 +106,6 @@ enum Theme {
     static let title = font(BriareusType.title)
     /// 22px semibold: the Windows client tiles.
     static let stat = font(BriareusType.stat)
-    /// The project monogram, in the Mac's serif.
-    static let monogram = font(BriareusType.monogram, design: .serif)
 
     // MARK: Layout
 
@@ -122,28 +117,11 @@ enum Theme {
     /// Pane margins: the sidebar's, and the other panes'.
     static let sidebarMargin = CGFloat(BriareusLayout.sidebarMargin)
     static let paneMargin = CGFloat(BriareusLayout.paneMargin)
-
-    // MARK: Working indicator
-
-    static let workingGlyphs = BriareusWorking.glyphs
-    static let workingVerbs = BriareusWorking.verbs
-    static func workingGlyph(_ tick: Int) -> String { BriareusWorking.glyph(tick) }
-    static func workingVerb(_ tick: Int) -> String { BriareusWorking.verb(tick) }
 }
 
 extension NSColor {
     convenience init(hex: UInt32) {
         self.init(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-}
-
-extension Color {
-    /// A GitHub label's "rrggbb".
-    init?(hexString: String?) {
-        guard var s = hexString?.trimmingCharacters(in: .whitespaces), !s.isEmpty else { return nil }
-        if s.hasPrefix("#") { s.removeFirst() }
-        guard s.count == 6, let v = UInt32(s, radix: 16) else { return nil }
-        self.init(nsColor: NSColor(hex: v))
     }
 }
 
@@ -157,7 +135,6 @@ enum Glyph {
         case 0xE711: return "xmark"
         case 0xE713: return "gearshape"
         case 0xE716: return "person.2"
-        case 0xE717: return "phone"
         case 0xE71A: return "stop.fill"
         case 0xE71B: return "link"
         case 0xE72A: return "arrow.right"
@@ -198,7 +175,6 @@ enum Glyph {
         case 0xE898: return "arrow.up.to.line"
         case 0xE8A5: return "doc.text"
         case 0xE8A7: return "arrow.up.right.square"
-        case 0xE8AB: return "arrow.triangle.branch"
         case 0xE8B7: return "folder"
         case 0xE8BB: return "xmark"
         case 0xE8BD: return "text.bubble"
@@ -213,12 +189,9 @@ enum Glyph {
         case 0xE8F2: return "bubble.left.and.bubble.right"
         case 0xE8F4: return "folder.badge.plus"
         case 0xE8FD: return "list.bullet.rectangle"
-        case 0xE90F: return "wrench.and.screwdriver"
         case 0xE930: return "checkmark.circle"
         case 0xE946: return "info.circle"
         case 0xE968: return "network"
-        case 0xE97A: return "arrowshape.turn.up.left"
-        case 0xE9D5: return "checklist"
         case 0xE9D9: return "chart.bar"
         case 0xEA39: return "xmark.circle"
         case 0xE1D3: return "cylinder.split.1x2"

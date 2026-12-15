@@ -226,10 +226,7 @@ final class BoardLogicTests: XCTestCase {
         XCTAssertEqual(tree.nodes[rows[4].node].file, 1)
     }
 
-    func testCatalogAndDiffstat() {
-        XCTAssertTrue(catalogLists(.null, "fix-checks"))
-        XCTAssertTrue(catalogLists(j(#"[{"id":"review"}]"#), "review"))
-        XCTAssertFalse(catalogLists(j(#"[{"id":"review"}]"#), "fix-checks"))
+    func testDiffstat() {
         XCTAssertTrue(diffstatBlocks(additions: 30, deletions: 10) == (3, 1))
         XCTAssertTrue(diffstatBlocks(additions: 0, deletions: 0) == (0, 0))
     }

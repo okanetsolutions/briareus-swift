@@ -199,11 +199,6 @@ func convReviewThreads(reviews: JSON, lines: JSON, review: Int) -> [Int] {
 /// The comments of the thread starting at `root`, in list order.
 func convThread(lines: JSON, root: Int) -> [Int] { lines.items.indices.filter { convThreadRoot(lines, $0) == root } }
 
-// MARK: - Errands
-
-/// Whether the server's errand list has one; before the list is read, every errand this app knows is taken as offered.
-func catalogLists(_ catalog: JSON, _ id: String) -> Bool { catalog.count == 0 || catalog.items.contains { $0["id"].string == id } }
-
 // MARK: - Diffstat
 
 /// `.diffstat-block-*`: of five squares, how many are green and how many red.
