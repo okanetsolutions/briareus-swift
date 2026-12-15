@@ -86,7 +86,7 @@ struct AttentionItem: Equatable, Sendable, Identifiable {
         default: return kind
         }
     }
-    /// For an approval, who asked and where it goes: "Heedly · Fix checks #2955 · deploy@web-1:22".
+    /// For an approval, who asked and where it goes: "OkaCore · Fix checks #2955 · deploy@web-1:22".
     var detail: String {
         var parts: [String] = []
         if let repo { parts.append(repo) }
