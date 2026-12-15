@@ -5,7 +5,7 @@ import Foundation
 /// them: while it runs the read is not made (nil), and a 429 or another failure sets the next one.
 @MainActor
 enum PullsGate {
-    private(set) static var cooldown = PullsCooldown()
+    private static var cooldown = PullsCooldown()
     static func deadline(_ repo: String) -> Date? { cooldown.deadline(repo) }
 
     static func read(_ repo: String, fresh: Bool = false, ifStale: Bool = false) async -> Result<JSON, APIError>? {

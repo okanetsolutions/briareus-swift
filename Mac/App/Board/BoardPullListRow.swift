@@ -47,20 +47,3 @@ private struct BoardPullRowButtons: View {
         }
     }
 }
-
-/// A write's outcome stays visible even when the affected pull request has left the list after merging.
-struct BoardPullWriteNotice: View {
-    @ObservedObject var model: BoardModel
-    var repo: String? = nil
-
-    var body: some View {
-        if let error = model.writeError {
-            Notice(message: repo.map { "\($0): \(error)" } ?? error)
-            if model.uncertain {
-                Text("The request may have completed. Refresh (F5) and look for its conversation in the project before starting another agent.")
-                    .font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-            }
-            Spacer().frame(height: 10)
-        }
-    }
-}

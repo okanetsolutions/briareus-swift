@@ -5,22 +5,6 @@ import SwiftUI
 // MARK: - Glyphs and colours
 
 func reviewGlyph(_ status: ReviewStatus) -> (symbol: String?, color: Color) { (status.symbol, Theme.color(status.tone)) }
-/// The glyph a tool event shows, from its name.
-func toolGlyph(kind: String?, name: String?, isError: Bool) -> String {
-    if isError { return Glyph.symbol(0xE7BA) }
-    if kind == "cmd" { return Glyph.symbol(0xE756) }
-    if kind == "git" { return Glyph.symbol(0xE8AB) }
-    let n = (name ?? "").lowercased()
-    func has(_ s: String...) -> Bool { s.contains { n.contains($0) } }
-    if has("bash", "shell", "exec") { return Glyph.symbol(0xE756) }
-    if has("read", "view") { return Glyph.symbol(0xE8A5) }
-    if has("todo", "plan") { return Glyph.symbol(0xE9D5) }
-    if has("edit", "write", "patch") { return Glyph.symbol(0xE70F) }
-    if has("grep", "glob", "search", "find") { return Glyph.symbol(0xE721) }
-    if has("web", "fetch") { return Glyph.symbol(0xE774) }
-    if has("task", "agent") { return Glyph.symbol(0xE716) }
-    return Glyph.symbol(0xE90F)
-}
 
 struct BadgeSpec: Hashable {
     var glyph: String?

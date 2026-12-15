@@ -32,11 +32,11 @@ final class FormatTests: XCTestCase {
         XCTAssertEqual(people([], limit: 2), "")
     }
     func testLinkedStateText() {
-        XCTAssertEqual(linkedStateText(BoardLink(j(#"{"number":1,"draft":true,"state":"open"}"#))!), "draft")
-        XCTAssertEqual(linkedStateText(BoardLink(j(#"{"number":1,"state":"closed","stateReason":"not_planned"}"#))!), "not planned")
-        XCTAssertEqual(linkedStateText(BoardLink(j(#"{"number":1,"state":"open"}"#))!), "open")
-        XCTAssertEqual(linkedStateText(BoardLink(j(#"{"number":1,"state":"closed"}"#))!), "closed")
-        XCTAssertNil(linkedStateText(BoardLink(j(#"{"number":1}"#))!))
+        XCTAssertEqual(LinkedState(BoardLink(j(#"{"number":1,"draft":true,"state":"open"}"#))!)?.text, "draft")
+        XCTAssertEqual(LinkedState(BoardLink(j(#"{"number":1,"state":"closed","stateReason":"not_planned"}"#))!)?.text, "not planned")
+        XCTAssertEqual(LinkedState(BoardLink(j(#"{"number":1,"state":"open"}"#))!)?.text, "open")
+        XCTAssertEqual(LinkedState(BoardLink(j(#"{"number":1,"state":"closed"}"#))!)?.text, "closed")
+        XCTAssertNil(LinkedState(BoardLink(j(#"{"number":1}"#))!)?.text)
     }
     func testLinkedStateTone() {
         func state(_ text: String) -> LinkedState? { LinkedState(BoardLink(j(text))!) }

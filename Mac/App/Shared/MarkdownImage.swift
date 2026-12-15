@@ -2,7 +2,7 @@
 // and the preview itself: the image fitted to the column, opening in a window of its own on a click (ImageViewer.swift).
 import SwiftUI
 
-/// A paragraph, list item or quote: its text as `RichText` draws it, with each image link shown as a `MarkdownImage`.
+/// A paragraph, list item or quote: selectable text, with each image link shown as a `MarkdownImage`.
 struct InlineBlock: View {
     var source: String
     var size: MarkdownSize = .body

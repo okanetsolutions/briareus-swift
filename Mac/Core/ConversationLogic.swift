@@ -190,12 +190,6 @@ final class TranscriptBlockBuilder {
     }
 }
 
-func transcriptBlocks(_ events: [Event]) -> [TranscriptBlock] {
-    let builder = TranscriptBlockBuilder()
-    builder.append(events[...])
-    return Array(builder.blocks)
-}
-
 /// Whether a transcript holds only events without a time: saved before messages showed theirs, it is read again once.
 func transcriptNeedsRetime(_ events: [Event]) -> Bool { !events.isEmpty && events.allSatisfy { $0.t == nil } }
 
