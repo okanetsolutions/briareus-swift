@@ -15,6 +15,7 @@ final class WalkModel: ObservableObject {
     private var call: Task<Void, Never>?
     private var updates: Task<Void, Never>?
     private var summary: Task<Void, Never>?
+    private var lookup: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
     private var speech: Task<Void, Never>?
     private var observers = Set<AnyCancellable>()
@@ -27,7 +28,11 @@ final class WalkModel: ObservableObject {
     func start() {
         guard phase == .idle, store.canManage, store.supports("live_voice"), store.supports("sessions") else { return }
         error = nil
-        guard !CarScreen.connected else { error = "Desconecta CarPlay antes de iniciar el paseo."; return }
+        guard !CarScreen.connected,
+              !AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.portType == .carAudio }) else {
+            error = "Desconecta CarPlay antes de iniciar el paseo."
+            return
+        }
         phase = .starting
         observeInterruptions()
         let audio = WalkAudio()
@@ -42,7 +47,7 @@ final class WalkModel: ObservableObject {
                 }
                 for try await event in stream {
                     try Task.checkCancellation()
-                    try await receive(event, audio: audio)
+                    receive(event, audio: audio)
                 }
                 if !Task.isCancelled { stop(reason: phase == .ending ? nil : WalkAudio.Failure.dropped.rawValue) }
             } catch {
@@ -56,19 +61,26 @@ final class WalkModel: ObservableObject {
         let notifications = NotificationCenter.default
         let session = AVAudioSession.sharedInstance()
         notifications.publisher(for: AVAudioSession.routeChangeNotification, object: session)
-            .filter { ($0.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue }
             .merge(with: notifications.publisher(for: AVAudioSession.interruptionNotification, object: session)
                 .filter { ($0.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue })
             .merge(with: notifications.publisher(for: AVAudioSession.mediaServicesWereResetNotification))
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
+            .sink { [weak self] notification in
+                if notification.name == AVAudioSession.routeChangeNotification {
+                    if session.currentRoute.outputs.contains(where: { $0.portType == .carAudio }) {
+                        self?.stop(reason: "Paseo detenido al conectar CarPlay.")
+                        return
+                    }
+                    guard (notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ==
+                            AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue else { return }
+                }
                 self?.stop(reason: "Paseo detenido por una interrupción o un cambio de audio.")
             }.store(in: &observers)
     }
 
-    private func receive(_ event: JSON, audio: WalkAudio) async throws {
+    private func receive(_ event: JSON, audio: WalkAudio) {
         let type = event["type"].string
-        if type == "session.closed" { stop(); return }
+        if type == "session.closed" { stop(reason: phase == .ending ? nil : WalkAudio.Failure.dropped.rawValue); return }
         guard phase != .ending else { return }
         if type == "error" { stop(reason: "GPT-Live no pudo completar la llamada."); return }
         if phase == .starting {
@@ -84,12 +96,28 @@ final class WalkModel: ObservableObject {
         }
         guard let tool = WalkToolCall(event), handled.insert(tool.id).inserted else { return }
         if tool.action == .end { end(); return }
-        let result: JSON
-        do { result = try await resolve(tool.action) }
-        catch { result = ["error": "Cannot verify current session information. Do not infer progress."] }
-        try Task.checkCancellation()
-        guard phase != .ending else { return }
-        for message in tool.response(result) { try audio.send(message) }
+        guard lookup == nil else { return }
+        let expires = ContinuousClock.now.advanced(by: .seconds(8))
+        lookup = Task {
+            let failed: JSON = ["error": "Cannot verify current session information. Do not infer progress."]
+            let result: JSON
+            do {
+                result = try await withThrowingTaskGroup(of: JSON.self) { group in
+                    group.addTask { try await self.resolve(tool.action) }
+                    group.addTask {
+                        try await Task.sleep(until: expires)
+                        return failed
+                    }
+                    defer { group.cancelAll() }
+                    return try await group.next() ?? failed
+                }
+            } catch { result = failed }
+            guard !Task.isCancelled, self.audio === audio, phase != .ending else { return }
+            lookup = nil
+            do {
+                for message in tool.response(result) { try audio.send(message) }
+            } catch { stop(reason: errorText(error)) }
+        }
     }
 
     /// Live sends fragments without a turn boundary. Keep a short caption only for this screen.
@@ -177,7 +205,7 @@ final class WalkModel: ObservableObject {
         guard phase != .idle, phase != .ending else { return }
         guard phase != .starting else { stop(); return }
         phase = .ending
-        updates?.cancel(); summary?.cancel(); speech?.cancel()
+        updates?.cancel(); summary?.cancel(); lookup?.cancel(); speech?.cancel()
         do { try audio?.requestEnd() } catch { stop(); return }
         deadline = Task {
             try? await Task.sleep(for: .seconds(3))
@@ -191,6 +219,7 @@ final class WalkModel: ObservableObject {
         deadline?.cancel(); deadline = nil
         updates?.cancel(); updates = nil
         summary?.cancel(); summary = nil
+        lookup?.cancel(); lookup = nil
         speech?.cancel(); speech = nil
         observers.removeAll()
         if phase != .ending { try? audio?.requestEnd() }

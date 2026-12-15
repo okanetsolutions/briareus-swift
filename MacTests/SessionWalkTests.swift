@@ -42,6 +42,37 @@ final class SessionWalkTests: XCTestCase {
         XCTAssertNil(walk.update(rows, projects: []))
     }
 
+    func testRequestedOverviewRepeatsEvenWhenSessionsHaveNotChanged() throws {
+        var walk = SessionWalk()
+        let rows = sessions(#"[{"id":"a","title":"Invoices","status":"running"}]"#)
+        let initial = try XCTUnwrap(walk.update(rows, projects: []))
+        XCTAssertNil(walk.update(rows, projects: []))
+        XCTAssertEqual(walk.update(rows, projects: [], requested: true), initial)
+        XCTAssertNil(walk.update(rows, projects: []))
+    }
+
+    func testChangesReportFailedQueuedAndClosedRowsWithRepositoryFallback() throws {
+        var walk = SessionWalk()
+        let before = sessions(#"""
+        [{"id":"closed","status":"running"}, {"id":"queued","status":"idle"}, {"id":"failed","status":"running"}]
+        """#)
+        let after = sessions(#"""
+        [{"id":"closed","status":"closed","title":"Release"},
+         {"id":"queued","status":"queued","title":"Checkout","repo":"org/mobile","lastTool":"PreviousTool"},
+         {"id":"failed","status":"failed","title":"Invoices"}]
+        """#)
+        let projects = [Project(repo: "org/mobile", label: "")]
+        _ = walk.update(before, projects: projects)
+        let report = try XCTUnwrap(walk.update(after, projects: projects))
+        let failed = try XCTUnwrap(report.range(of: "Invoices"))
+        let queued = try XCTUnwrap(report.range(of: "mobile, Checkout"))
+        let closed = try XCTUnwrap(report.range(of: "Release"))
+        XCTAssertLessThan(failed.lowerBound, queued.lowerBound)
+        XCTAssertLessThan(queued.lowerBound, closed.lowerBound)
+        XCTAssertFalse(report.contains("org/mobile"))
+        XCTAssertFalse(report.contains("PreviousTool"))
+    }
+
     func testOnlyTransitionsAndFastCompletedTurnsAnnounce() {
         let before = sessions(#"""
         [{"id":"a","status":"running","lastTool":"Read"},

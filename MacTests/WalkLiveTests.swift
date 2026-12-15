@@ -16,9 +16,13 @@ final class WalkLiveTests: XCTestCase {
         XCTAssertNil(WalkToolCall(["type": "response.event", "event": ["type": "response.completed"]]))
         let list = try XCTUnwrap(call("list_sessions", #"{"state":"working","query":"shop","offset":10}"#))
         XCTAssertEqual(list.action, .list(query: "shop", state: "working", offset: 10))
+        XCTAssertEqual(call("list_sessions", #"{"state":"unknown"}"#)?.action, .invalid)
+        XCTAssertEqual(call("list_sessions", "{}")?.action, .list(query: "", state: "all", offset: 0))
+        XCTAssertEqual(call("list_sessions", #"{"offset":-1}"#)?.action, .list(query: "", state: "all", offset: 0))
         XCTAssertEqual(call("session_progress", #"{"id":"123"}"#)?.action, .progress("123"))
         XCTAssertEqual(call("end_walk", "{}")?.action, .end)
         XCTAssertEqual(call("end_walk", "bad")?.action, .invalid)
+        XCTAssertEqual(call("end_walk", #"{"extra":true}"#)?.action, .invalid)
         XCTAssertEqual(call("message", "{}")?.action, .invalid)
         XCTAssertEqual(call("session_progress", "{}")?.action, .invalid)
         let reply = list.response(["matches": 3])
@@ -48,6 +52,24 @@ final class WalkLiveTests: XCTestCase {
         XCTAssertNotNil(sessions.progress("hidden", detail: .null)["error"].nonEmpty)
     }
 
+    func testListCountsMixedStatesAndOrdersByPriority() {
+        let rows: [JSON] = [
+            ["id": "closed", "status": "closed"], ["id": "running", "status": "running"],
+            ["id": "ready", "status": "idle"], ["id": "failed", "status": "failed"],
+            ["id": "waiting", "status": "idle", "awaitingAnswer": true], ["id": "queued", "status": "queued"]
+        ]
+        let sessions = WalkSessions(rows.compactMap(Session.init), projects: [])
+        let all = sessions.list(query: "", state: "all", offset: 0)
+        XCTAssertEqual(all["totals"], ["working": 2, "waiting": 1, "ready": 1, "failed": 1])
+        XCTAssertEqual(all["matches"].int, 6)
+        XCTAssertEqual(all["sessions"].items.compactMap { $0["id"].string },
+                       ["waiting", "failed", "ready", "running", "queued", "closed"])
+        let filtered = sessions.list(query: "", state: "failed", offset: 0)
+        XCTAssertEqual(filtered["totals"], all["totals"])
+        XCTAssertEqual(filtered["matches"].int, 1)
+        XCTAssertEqual(filtered["sessions"].items.compactMap { $0["id"].string }, ["failed"])
+    }
+
     func testDetailFiltersPrivateFieldsAndMismatchedTranscripts() {
         let row = Session(raw: ["id":"a","title":"Checkout","status":"idle","awaitingAnswer":true])
         let sessions = WalkSessions([row], projects: [])
@@ -62,5 +84,23 @@ final class WalkLiveTests: XCTestCase {
         XCTAssertFalse(answer.serialized().contains("private"))
         detail["session"]["id"] = "b"
         XCTAssertNil(sessions.progress("a", detail: detail)["latestAgentText"].string)
+    }
+
+    func testProgressLimitsFallbackTextAndPendingQuestionAndIncludesPullNumber() {
+        let text = String(repeating: "t", count: 1000)
+        let question = String(repeating: "q", count: 500)
+        let option = String(repeating: "o", count: 80)
+        let row = Session(raw: ["id": "a", "status": "idle", "awaitingAnswer": true,
+                                "lastText": .string(text + "tail"), "prStatus": ["number": 42]])
+        let options: [JSON] = [option + "tail", "second", "third", "fourth", "fifth", "sixth"]
+            .map { ["label": .string($0)] }
+        let detail: JSON = ["session": row.raw, "events": [
+            ["kind": "ask", "seq": 1, "question": .string(question + "tail"), "options": .array(options)]
+        ]]
+        let answer = WalkSessions([row], projects: []).progress("a", detail: detail)
+        XCTAssertEqual(answer["latestAgentText"].string, text)
+        XCTAssertEqual(answer["question"].string, question)
+        XCTAssertEqual(answer["options"].strings, [option, "second", "third", "fourth", "fifth"])
+        XCTAssertEqual(answer["pull"].int, 42)
     }
 }
