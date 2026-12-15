@@ -23,7 +23,10 @@ enum Pasteboard {
 @MainActor
 enum CarScreen {
     static var connected = false {
-        didSet { Store.shared.active = connected || UIApplication.shared.applicationState == .active }
+        didSet {
+            if connected { WalkModel.shared.stop(reason: "Paseo detenido al conectar CarPlay.") }
+            Store.shared.active = connected || UIApplication.shared.applicationState == .active
+        }
     }
 }
 
