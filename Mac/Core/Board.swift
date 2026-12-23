@@ -13,21 +13,16 @@ struct PullLabel: Equatable, Sendable {
         guard let name = j["name"].string ?? j.string, !name.isEmpty else { return nil }
         self.name = name; color = j["color"].string
     }
-    /// GitHub's own colour as red, green and blue in 0...255; nil when it sent none that can be read (six bare hex digits).
-    var rgb: (red: Int, green: Int, blue: Int)? {
-        guard let color, color.utf8.count == 6 else { return nil }
-        var v = 0
-        for c in color.utf8 {
-            let d: Int
-            switch c {
-            case 48...57: d = Int(c) - 48
-            case 97...102: d = Int(c) - 97 + 10
-            case 65...70: d = Int(c) - 65 + 10
-            default: return nil
-            }
-            v = v * 16 + d
-        }
-        return ((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF)
+    /// GitHub's own colour as 0xRRGGBB; nil when it sent none that can be read (six bare hex digits).
+    var hex: UInt32? {
+        guard let color, color.utf8.count == 6, color.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) || (65...70).contains($0) })
+        else { return nil }
+        return UInt32(color, radix: 16)
+    }
+    /// The colour a chip draws it in on cards of `palette`: its own where that reads, else mixed toward the ink only as far
+    /// as it takes (a pale label on the light theme, a deep one on the dark).
+    func readableHex(on palette: BriareusPalette) -> UInt32? {
+        hex.map { readableColor($0, on: palette.raise, ink: palette.ink) }
     }
 
     static func parseList(_ value: JSON) -> [PullLabel] { value.items.compactMap(PullLabel.init) }

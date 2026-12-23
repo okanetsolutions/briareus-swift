@@ -1,4 +1,4 @@
-// The Resources screens' pieces: a figure's tile with its gauge, a chart of the last hour and a row of figures. They draw
+// The Server screen's pieces: a figure's tile with its gauge and a chart of the last hour. They draw
 // StatsLogic's values; the tone of a gauge and the slot of a line are decided there.
 import Charts
 import SwiftUI

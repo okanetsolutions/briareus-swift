@@ -7,7 +7,7 @@ final class BoardTests: XCTestCase {
     private func pull(_ text: String) -> PullSummary? { PullSummary(j(text)) }
     private func issue(_ text: String) -> IssueSummary? { IssueSummary(j(text)) }
     private func link(_ text: String) -> BoardLink? { BoardLink(j(text)) }
-    private func rgb(_ color: String?) -> (red: Int, green: Int, blue: Int)? { PullLabel(name: "x", color: color).rgb }
+    private func hex(_ color: String?) -> UInt32? { PullLabel(name: "x", color: color).hex }
 
     // MARK: - Labels
 
@@ -19,13 +19,25 @@ final class BoardTests: XCTestCase {
         for bad in [#"{"color":"ffffff"}"#, #"{"name":""}"#, #""""#, #"{"name":3}"#, "12", "null"] { XCTAssertNil(PullLabel(j(bad)), bad) }
     }
     func testLabelColoursReadAsSixHexDigits() {
-        XCTAssertTrue(rgb("d93f0b")! == (0xd9, 0x3f, 0x0b))
-        XCTAssertTrue(rgb("D93F0B")! == (0xd9, 0x3f, 0x0b))
-        XCTAssertTrue(rgb("000000")! == (0, 0, 0))
-        XCTAssertTrue(rgb("ffffff")! == (255, 255, 255))
-        XCTAssertTrue(rgb("0a0B0c")! == (10, 11, 12))
+        XCTAssertEqual(hex("d93f0b"), 0xD93F0B)
+        XCTAssertEqual(hex("D93F0B"), 0xD93F0B)
+        XCTAssertEqual(hex("000000"), 0)
+        XCTAssertEqual(hex("ffffff"), 0xFFFFFF)
+        XCTAssertEqual(hex("0a0B0c"), 0x0A0B0C)
         // GitHub sends its colours bare; anything else is not read.
-        for bad in ["#d93f0b", "fff", "#fff", "gggggg", "12345z", "d93f0b0", "d93f0", "", " d93f0", nil] { XCTAssertNil(rgb(bad), bad ?? "(nil)") }
+        for bad in ["#d93f0b", "fff", "#fff", "gggggg", "12345z", "d93f0b0", "d93f0", "", " d93f0", nil] { XCTAssertNil(hex(bad), bad ?? "(nil)") }
+    }
+
+    func testALabelColourThatVanishesOnItsCardIsMixedTowardTheInkUntilItReads() {
+        // One that already reads keeps its hue.
+        XCTAssertEqual(readableColor(0xD73A4A, on: 0xFFFFFF, ink: 0x1F1F1F), 0xD73A4A)
+        for (color, palette) in [("7fefef", BriareusPalette.light), ("3e1fb0", .dark)] {
+            let drawn = PullLabel(name: "x", color: color).readableHex(on: palette)!
+            XCTAssertNotEqual(drawn, hex(color))
+            XCTAssertGreaterThanOrEqual(contrastRatio(drawn, palette.raise), 3)
+        }
+        XCTAssertEqual(contrastRatio(0xFFFFFF, 0), 21, accuracy: 0.001)
+        XCTAssertNil(PullLabel(name: "x").readableHex(on: .light))
     }
 
     // MARK: - Links

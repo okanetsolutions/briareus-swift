@@ -22,6 +22,8 @@ struct BoardScreen: View {
     /// The project's GitHub account, shown on a tap under the lists and named by a refusal to read its issues.
     @StateObject private var githubAccount: ProjectGithubAccountModel
     @State private var tab = Tab.pulls
+    /// What is typed over the pull requests.
+    @State private var query = ""
     /// The epics whose sub-issues the Issues tab hides, by number.
     @State private var foldedEpics: Set<Int> = []
     @State private var error: String?
@@ -50,6 +52,7 @@ struct BoardScreen: View {
         let pulls = self.pulls, issues = self.issues
         let rows = tab == .pulls ? pulls.map(BoardRow.init) : issues.map { BoardRow($0.summary) }
         let review = reviewList(pulls, me: reviewer)
+        let listing = PullListing(pulls, filter: filters.pulls, query: tab == .pulls ? query : "")
         List {
             if let error { Section { ErrorNotice(message: error) }.listRowBackground(Theme.row) }
             BoardPullNotices(model: pullActions)
@@ -63,18 +66,26 @@ struct BoardScreen: View {
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             if tab == .review {
                 ReviewLoginButton { loginRevision += 1 }.listRowBackground(Color.clear)
-            } else if filter.wrappedValue.isOn {
-                HStack {
-                    Text("Showing \(rows.filter { filter.wrappedValue.passes($0) }.count) of \(rows.count)").font(.footnote).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Clear filters") { filter.wrappedValue = BoardFilter(); filters.picked() }.font(.footnote).buttonStyle(.borderless)
+            } else {
+                if tab == .pulls { BoardPullSearchRow(text: $query).listRowBackground(Theme.row) }
+                if tab == .pulls ? listing.narrowed : filter.wrappedValue.isOn {
+                    HStack {
+                        Text(tab == .pulls ? listing.countLine : "Showing \(rows.filter { filter.wrappedValue.passes($0) }.count) of \(rows.count)")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        if filter.wrappedValue.isOn {
+                            Button("Clear filters") { filter.wrappedValue = BoardFilter(); filters.picked() }.font(.footnote).buttonStyle(.borderless)
+                        }
+                    }
+                    .listRowBackground(Color.clear)
                 }
-                .listRowBackground(Color.clear)
             }
             if boardShowsLoading(loaded: loaded, refreshing: feed.boardRefreshing) {
                 ProgressView(tab.loadingText).frame(maxWidth: .infinity).padding(.vertical, 24).listRowBackground(Color.clear)
             }
-            if tab == .pulls || tab == .review { pullRows(pulls, review: tab == .review ? review : nil) }
+            if tab == .review {
+                pullRows(review, empty: reviewer == nil ? "Set your GitHub login" : "Nothing waiting on your review")
+            } else if tab == .pulls { pullRows(listing.shown, empty: listing.emptyText) }
             else if tab == .issues { issueRows(issues) }
             // Every tab ends with it, so any reader reaches it, a project with nothing open too.
             GithubAccountSection(account: githubAccount)
@@ -141,11 +152,9 @@ struct BoardScreen: View {
 
     // MARK: Pull requests
 
-    /// The pull requests the filters show, or the Review List's when given: labelled requires-dev-review and not the
+    /// The pull requests the filters and the search leave, or the Review List's: labelled requires-dev-review and not the
     /// user's, stacked or not, or labelled feedback-implemented on one they review.
-    @ViewBuilder private func pullRows(_ pulls: [PullSummary], review reviewRows: [PullSummary]? = nil) -> some View {
-        let review = reviewRows != nil
-        let shown = reviewRows ?? pulls.filter { filters.pulls.passes(BoardRow($0)) }
+    @ViewBuilder private func pullRows(_ shown: [PullSummary], empty: String) -> some View {
         Section {
             ForEach(shown, id: \.number) { pull in
                 let stack = StackPosition(pull.raw["stack"], stacks: board["stacks"])
@@ -155,8 +164,7 @@ struct BoardScreen: View {
             if let at = boardDateParse(board["syncedAt"].string), !shown.isEmpty { Text("Synced with GitHub \(formatRelative(at)).") }
         }
         if !boardShowsLoading(loaded: loaded, refreshing: feed.boardRefreshing) && shown.isEmpty && error == nil {
-            ContentUnavailableView(review ? (reviewer == nil ? "Set your GitHub login" : "Nothing waiting on your review")
-                                   : pulls.isEmpty ? "No open pull requests" : "No pull requests match the filters", systemImage: "arrow.triangle.pull")
+            ContentUnavailableView(empty, systemImage: "arrow.triangle.pull")
                 .listRowBackground(Color.clear)
         }
     }

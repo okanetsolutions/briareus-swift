@@ -37,10 +37,10 @@ enum Theme {
         }
     }
 
-    /// A GitHub label's own colour, or secondary when it sent none that reads (`PullLabel.rgb`).
+    /// A GitHub label's own colour as far as it reads on a card (`PullLabel.readableHex`), or secondary when it sent none.
     static func color(_ label: PullLabel) -> Color {
-        guard let rgb = label.rgb else { return color(.muted) }
-        return Color(.sRGB, red: Double(rgb.red) / 255, green: Double(rgb.green) / 255, blue: Double(rgb.blue) / 255)
+        guard let light = label.readableHex(on: .light), let dark = label.readableHex(on: .dark) else { return color(.muted) }
+        return Color(light: light, dark: dark)
     }
 
     /// The categorical series colours (BriareusChart, from the tokens), the only place a hue means which one: four slots and

@@ -1,14 +1,15 @@
-// Images in a reply's text: which links preview as images and how a block's text splits around them.
+// Images and videos in a reply's text: which links are drawn as one and how a block's text splits around them.
 import XCTest
 @testable import BriareusMacCore
 
 final class MarkdownImagesTests: XCTestCase {
-    /// Pieces written out as text or <img url|alt>, so a split reads as one expectation.
+    /// Pieces written out as text, <img url|alt> or <video url|name>, so a split reads as one expectation.
     private func pieces(_ text: String) -> [String] {
         Markdown.pieces(text).map {
             switch $0 {
             case .text(let spans): return spans.map(\.text).joined()
             case .image(let url, let alt): return "<img \(url)|\(alt)>"
+            case .video(let url, let name): return "<video \(url)|\(name)>"
             }
         }
     }
@@ -26,6 +27,27 @@ final class MarkdownImagesTests: XCTestCase {
         XCTAssertTrue(Markdown.isImage(url: "https://github.com/user-attachments/assets/1234", written: true))
         XCTAssertFalse(Markdown.isImage(url: "file:///tmp/a.png"))
         XCTAssertFalse(Markdown.isImage(url: "u.png", written: true))
+    }
+
+    func testWhichLinksAreVideos() {
+        for ext in ["mp4", "m4v", "webm", "MOV", "ogv"] { XCTAssertTrue(Markdown.isVideo(url: "https://x.example/a/run.\(ext)?t=1#s"), ext) }
+        for url in ["http://x.example/a.mp4", "https://me@x.example/a.mp4", "https://x.example/page?f=a.mp4", "https://x.example/a.mp3", "a.mp4"] {
+            XCTAssertFalse(Markdown.isVideo(url: url), url)
+        }
+    }
+
+    func testAVideoLinkIsOfferedByItsTextOrItsFileName() {
+        XCTAssertEqual(pieces("Recorded: https://x.example/a/run%201.mp4. Done"),
+                       ["Recorded:", "<video https://x.example/a/run%201.mp4|run 1.mp4>", "Done"])
+        XCTAssertEqual(pieces("[the **demo**](https://x.example/a.webm)"), ["<video https://x.example/a.webm|the demo>"])
+        XCTAssertEqual(pieces("![shot](https://x.example/a.png) ![clip](https://x.example/a.mov)"),
+                       ["<img https://x.example/a.png|shot>", "<video https://x.example/a.mov|clip>"])
+    }
+
+    func testTheVideosAddressCannotLeaveItsAttribute() {
+        let page = Markdown.videoPage(url: "https://x.example/a.mp4?a=1&b=\"><script>")
+        XCTAssertTrue(page.contains("src=\"https://x.example/a.mp4?a=1&amp;b=&quot;&gt;&lt;script&gt;\""))
+        XCTAssertFalse(page.contains("<script>"))
     }
 
     func testABareImageURLBecomesAnImage() {

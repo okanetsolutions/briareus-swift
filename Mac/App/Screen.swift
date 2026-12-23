@@ -44,8 +44,7 @@ enum Screen: Hashable, Identifiable {
     case webhook(session: JSON)
     /// A session's ✉ Mail wake rules, pushed over its conversation as the webhook is.
     case mailWake(session: JSON)
-    /// A session's Resources, pushed over its conversation or from the Server dashboard; `session` is its record.
-    /// The Server dashboard: the machine, the Briareus process, its disks and the open sessions.
+    /// The Server dashboard: the machine, the Briareus process and its disks.
     case serverStats
     /// CI/CD history across the token's projects: totals, a daily chart, repositories, failing checks and recent runs.
     case ciStats

@@ -161,6 +161,8 @@ struct APIRoute: Sendable {
     var set: String? = nil, filter: String? = nil, list: String? = nil
     /// Arguments of a write that go in its query string, not its body.
     var query: [String] = []
+    /// The argument that is a write's whole body, for a route that takes the user's own object rather than fields.
+    var body: String? = nil
     /// A new write field on an existing endpoint must be advertised before the control is offered.
     var bodyField: String? = nil
 
@@ -180,7 +182,7 @@ struct APIRoute: Sendable {
         .init(name: "users", method: "GET", path: "users"),
         .init(name: "shares", method: "GET", path: "settings/shares"),
         .init(name: "update_shares", method: "PUT", path: "settings/shares"),
-        // Registered hosts push telemetry independently of session resource sampling.
+        // Registered hosts push telemetry of their own.
         .init(name: "ssh_monitoring", method: "GET", path: "ssh/servers"),
         .init(name: "ssh_resources", method: "GET", path: "ssh/servers/{id}/resources"),
         .init(name: "ssh_monitor_token", method: "POST", path: "settings/ssh/servers/{id}/monitor-token"),
@@ -195,8 +197,7 @@ struct APIRoute: Sendable {
         .init(name: "transcribe_status", method: "GET", path: "transcribe"),
         .init(name: "usage", method: "GET", path: "usage"),
         .init(name: "usage_all", method: "GET", path: "usage/all"),   // every project's spend; a filter given as an array repeats
-        // What the machine is spending on Briareus: every open session's CPU, memory and processes, and the server's own
-        // figures, disks and last hour (StatsLogic.swift).
+        // What the machine is spending on Briareus: the server's own figures, disks and last hour (StatsLogic.swift).
         .init(name: "server_stats", method: "GET", path: "stats/server"),
         // Observed GitHub checks across the token's projects: totals and trends, and the runs one page at a time (CILogic.swift).
         .init(name: "ci_stats", method: "GET", path: "stats/ci"),
@@ -219,6 +220,12 @@ struct APIRoute: Sendable {
         // its `comments` (CodeReviewLogic.swift).
         .init(name: "update_code_review", method: "PATCH", path: "pulls/{pr}/code-reviews/{reviewId}"),
         .init(name: "update_code_review_finding", method: "PATCH", path: "pulls/{pr}/code-reviews/{reviewId}/findings/{findingId}"),
+        // The verdict standing on each claim, which outlives the review that gave it, and a person ruling on one directly
+        // (CodeReviewDecisions.swift).
+        .init(name: "code_review_decisions", method: "GET", path: "pulls/{pr}/code-review-decisions"),
+        .init(name: "update_code_review_decision", method: "PATCH", path: "pulls/{pr}/code-review-decisions/{decisionId}"),
+        // How the project's code reviews have gone over a window (ReviewQualityLogic.swift).
+        .init(name: "review_quality", method: "GET", path: "review-quality"),
         // A person records their approval of the reviewed head (`headSha`, an optional `note`) or withdraws one of theirs;
         // each answers the requirement and the outcome computed after it (ReviewApprovalsLogic.swift).
         .init(name: "approve_pull", method: "POST", path: "pulls/{pr}/approvals"),
@@ -251,7 +258,6 @@ struct APIRoute: Sendable {
         .init(name: "start_session", method: "POST", path: "sessions"),
         .init(name: "qa", method: "POST", path: "sessions", set: "qa"),
         .init(name: "session", method: "GET", path: "sessions/{sessionId}"),
-        // What an open session costs the machine now, with its last hour of samples.
         // One session followed live (an event stream): transcript lines as they are written, and its record on change.
         .init(name: "session_events", method: "GET", path: "sessions/{sessionId}/events"),
         // Every session of the token's projects followed on one connection (an event stream).
@@ -283,6 +289,21 @@ struct APIRoute: Sendable {
         // A session's mail wake rules, for an admin token: which new mail in a connected mailbox wakes it, and its caps.
         .init(name: "session_mail_wake", method: "GET", path: "sessions/{sessionId}/mail-wake"),
         .init(name: "set_session_mail_wake", method: "PUT", path: "sessions/{sessionId}/mail-wake"),
+        // What the session's tools reach (SessionToolsLogic.swift): the alarms that wake it later, a file published for
+        // download (raw bytes, up to 500 MiB) and where its preview is served.
+        .init(name: "session_alarms", method: "GET", path: "sessions/{sessionId}/alarms"),
+        .init(name: "create_session_alarm", method: "POST", path: "sessions/{sessionId}/alarms"),
+        .init(name: "delete_session_alarm", method: "DELETE", path: "sessions/{sessionId}/alarms/{alarmId}"),
+        .init(name: "publish_file", method: "POST", path: "sessions/{sessionId}/files"),
+        .init(name: "session_preview", method: "GET", path: "sessions/{sessionId}/preview"),
+        // The user's own Home Assistant, relayed: its state, entities and actions, an action run and an event fired.
+        // `data` is the body itself (HomeAssistantLogic.swift).
+        .init(name: "home_assistant", method: "GET", path: "home-assistant"),
+        .init(name: "home_assistant_entities", method: "GET", path: "home-assistant/entities"),
+        .init(name: "home_assistant_entity", method: "GET", path: "home-assistant/entities/{id}"),
+        .init(name: "home_assistant_services", method: "GET", path: "home-assistant/services"),
+        .init(name: "home_assistant_action", method: "POST", path: "home-assistant/services/{domain}/{service}", query: ["returnResponse"], body: "data"),
+        .init(name: "home_assistant_event", method: "POST", path: "home-assistant/events/{type}", body: "data"),
         // The Cloudflare Access service token the Run tab's browser sends to ▶ Run preview hosts; a manage token.
         .init(name: "preview_access", method: "GET", path: "preview/access"),
         // What an interrupted session left in its workspace, and resuming it from that report (by its fingerprint).
@@ -327,6 +348,11 @@ struct APIRoute: Sendable {
         .init(name: "set_templates", method: "PUT", path: "settings/templates"),
         .init(name: "project_update", method: "GET", path: "settings/projects/{id}/update"),
         .init(name: "run_project_update", method: "POST", path: "settings/projects/{id}/update"),
+        // What each CI runner group costs an hour, and a project's main database backed up to R2 (ServerAdminLogic.swift).
+        .init(name: "ci_rates", method: "GET", path: "settings/ci-rates"),
+        .init(name: "set_ci_rates", method: "PUT", path: "settings/ci-rates"),
+        .init(name: "project_backup", method: "GET", path: "settings/projects/{id}/backup"),
+        .init(name: "run_project_backup", method: "POST", path: "settings/projects/{id}/backup"),
         // A project's deployments through a GitHub workflow, an Admin token's (`repo` in the query): what GitHub records,
         // the workflow's settings, a plan (the commit and its checks), running it, and acknowledging the last request.
         .init(name: "deployments", method: "GET", path: "deployments"),
@@ -403,6 +429,7 @@ struct APIRoute: Sendable {
         .init(name: "envoyer_projects", method: "GET", path: "envoyer/accounts/{id}/projects"),
         .init(name: "envoyer_servers", method: "GET", path: "envoyer/accounts/{id}/projects/{project}/servers"),
         .init(name: "envoyer_deployments", method: "GET", path: "envoyer/accounts/{id}/projects/{project}/deployments"),
+        .init(name: "envoyer_deployment", method: "GET", path: "envoyer/accounts/{id}/projects/{project}/deployments/{deployment}"),
         .init(name: "envoyer_deploy", method: "POST", path: "envoyer/accounts/{id}/projects/{project}/deployments"),
         .init(name: "create_slack_workspace", method: "POST", path: "settings/slack/workspaces"),
         .init(name: "update_slack_workspace", method: "PUT", path: "settings/slack/workspaces/{id}"),
@@ -685,7 +712,7 @@ final class APIClient: @unchecked Sendable {
                 sep = "&"
             }
             if let set = route.set { rest[set] = .bool(true) }
-            result = try await request(path, method: route.method, body: .object(rest), timeout: t)
+            result = try await request(path, method: route.method, body: route.body.map { rest[$0] ?? [:] } ?? .object(rest), timeout: t)
         }
         if let kept, let list = route.list, let filter = route.filter {
             result[list] = .array(result[list].items.filter { $0[filter].string == kept })
@@ -745,13 +772,23 @@ final class APIClient: @unchecked Sendable {
     /// Stores a file to attach to a message, as the Windows client's composer does: the bytes are the body and the name rides in the
     /// query. The answer is the id a message takes in `attachments`.
     func upload(name: String, bytes: Data) async throws -> String {
-        if bytes.count > APIClient.uploadLimit { throw APIError(.http, status: 413, message: "The file exceeds the server’s 500 MiB limit for an attachment.") }
-        wrote(); defer { wrote() }
-        let url = address.baseURL + "uploads?name=" + APIClient.encode(name.isEmpty ? "file" : name)
-        // Always octet-stream, whatever the file is: the server reads the raw body.
-        let j = try await send(method: "POST", url: url, contentType: "application/octet-stream", body: bytes, timeout: 120)
+        let j = try await sendFile("upload", name: name, bytes: bytes, timeout: 120)
         guard let id = j["file"]["id"].nonEmpty else { throw APIError(.nonJSON) }
         return id
+    }
+    /// Publishes a file for a session: the answer's link downloads it without a token.
+    func publish(session id: String, name: String, bytes: Data) async throws -> PublishedFile {
+        let j = try await sendFile("publish_file", ["sessionId": .string(id)], name: name, bytes: bytes, timeout: 600)
+        guard let file = PublishedFile(j) else { throw APIError(.nonJSON) }
+        return file
+    }
+    private func sendFile(_ call: String, _ arguments: JSON = [:], name: String, bytes: Data, timeout: TimeInterval) async throws -> JSON {
+        if bytes.count > APIClient.uploadLimit { throw APIError(.http, status: 413, message: "The file exceeds the server’s 500 MiB limit.") }
+        guard let route = APIRoute.named(call) else { throw APIError(.http, status: 400, message: "Unknown call") }
+        wrote(); defer { wrote() }
+        let url = address.baseURL + (try APIClient.resolve(route, arguments).path) + "?name=" + APIClient.encode(name.isEmpty ? "file" : name)
+        // Always octet-stream, whatever the file is: the server reads the raw body.
+        return try await send(method: "POST", url: url, contentType: "application/octet-stream", body: bytes, timeout: timeout)
     }
 
     static func encode(_ s: String) -> String {

@@ -48,10 +48,10 @@ enum Theme {
         }
     }
 
-    /// A GitHub label's own colour, or muted when it sent none that reads (`PullLabel.rgb`).
+    /// A GitHub label's own colour as far as it reads on a card (`PullLabel.readableHex`), or muted when it sent none.
     static func color(_ label: PullLabel) -> Color {
-        guard let rgb = label.rgb else { return color(.muted) }
-        return Color(.sRGB, red: Double(rgb.red) / 255, green: Double(rgb.green) / 255, blue: Double(rgb.blue) / 255)
+        guard let dark = label.readableHex(on: .dark), let light = label.readableHex(on: .light) else { return color(.muted) }
+        return dynamic(dark, light)
     }
 
     /// A row mark's tone (Core's `RowTone`) as a colour.

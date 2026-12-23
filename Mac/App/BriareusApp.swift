@@ -88,7 +88,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static func paneBackKey(_ event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
         let back = (event.keyCode == 51 || event.keyCode == 53) && flags.isEmpty || event.keyCode == 123 && flags == .option
-        guard back, let window = event.window, window.isKeyWindow, !(window is NSPanel), !ImageWindows.shared.owns(window),
+        guard back, let window = event.window, window.isKeyWindow, !(window is NSPanel), !MediaWindows.shared.owns(window),
               window.attachedSheet == nil,
               NSApp.modalWindow == nil, Store.shared.connected, Navigator.shared.sidebarMode == .projects else { return false }
         if let responder = window.firstResponder as? NSView {

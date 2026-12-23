@@ -1,5 +1,5 @@
-// The Resources screens' pieces, as the Mac's StatsKit draws them in system text styles: a chart of the last hour and a
-// row of figures. They draw StatsLogic's values; the tone of a gauge and the slot of a line are decided there.
+// The Server screen's pieces, as the Mac's StatsKit draws them in system text styles: a chart of the last hour. They draw
+// StatsLogic's values; the tone of a gauge and the slot of a line are decided there.
 import Charts
 import SwiftUI
 

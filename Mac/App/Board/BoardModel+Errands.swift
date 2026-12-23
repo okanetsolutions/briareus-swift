@@ -11,8 +11,10 @@ extension BoardModel: ErrandDialogHost {
             let r = await boardCall(action.operation, args, timeout: action.timeoutMs.map { TimeInterval($0) / 1000 })
             busy = false
             switch r {
-            case .success:
+            case .success(let answer):
                 writeError = nil
+                // The row says so at once, before the conversations are read again.
+                runs = sessionsAdding(answer["session"], to: runs)
                 // The list stays shown; the new session joins the runs counted on its pull request.
                 post(.sessionsChanged, ["repo": repo])
                 if Store.shared.supports("sessions") { await loadRuns() }

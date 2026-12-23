@@ -324,7 +324,6 @@ final class ProjectFilesModel: ObservableObject {
 
 struct ProjectFilesTab: View {
     @ObservedObject var model: ProjectFilesModel
-    @FocusState private var searching: Bool
     @State private var hoveredMatch: Int?
     /// The tree's share of the tab's width, 30% until the divider is dragged (and then as it was left).
     @AppStorage("filesTreeFraction") private var treeFraction = 0.3
@@ -370,22 +369,11 @@ struct ProjectFilesTab: View {
     private var projectPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Theme.muted)
-                TextField("Filter files", text: $model.query)
-                    .textFieldStyle(.plain).font(Theme.footnote)
-                    .focused($searching)
-                    .onSubmit { if let first = model.matches.first { pick(first) } }
-                    .onExitCommand { model.query = ""; searching = false }
-                if !model.query.isEmpty {
-                    Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)) }
-                        .buttonStyle(.plain).foregroundStyle(Theme.muted)
-                }
+                SearchField("Filter files", text: $model.query) { if let first = model.matches.first { pick(first) } }
                 Button { model.collapseAll() } label: { Image(systemName: "rectangle.compress.vertical").font(.system(size: 11)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Collapse all folders")
                     .disabled(model.expanded.isEmpty)
             }
-            .padding(.horizontal, 8).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Theme.field))
             .padding(.trailing, 10).padding(.bottom, 8)
 
             if let e = model.error { Notice(message: e).padding(.trailing, 10).padding(.bottom, 8) }
@@ -488,7 +476,6 @@ struct ProjectFilesTab: View {
 
     private func pick(_ path: String) {
         model.query = ""
-        searching = false
         model.open(path)
         model.reveal(path)
     }

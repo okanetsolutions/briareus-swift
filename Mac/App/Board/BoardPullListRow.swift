@@ -26,12 +26,18 @@ private struct BoardPullRowButtons: View {
             FlowLayout(spacing: 6, lineSpacing: 6) {
                 ForEach(actions.errands, id: \.id) { action in
                     let starting = model.busy && model.startingNumber == pull.number && model.startingID == action.id
-                    Button { model.act(pull, action) } label: {
-                        if starting { Text(verbatim: "Starting…") } else { ErrandLabel(id: action.id, label: action.label) }
+                    if ReviewPill(action, starting: starting, runs: model.pullRuns[pull.number] ?? BoardPullRuns()) == .reviewing {
+                        // One review at a time: its button leads to the one under way.
+                        Button(ReviewPill.reviewing.label ?? action.label) { model.openRuns(pull) }
+                            .dashButton(.plain).help("A code review of this pull request is under way")
+                    } else {
+                        Button { model.act(pull, action) } label: {
+                            if starting { Text(verbatim: "Starting…") } else { ErrandLabel(id: action.id, label: action.label) }
+                        }
+                        .dashButton(action.isSuggested(for: pull) ? .prominent : .bordered)
+                        .disabled(model.busy || model.uncertain)
+                        .help(action.hint)
                     }
-                    .dashButton(action.isSuggested(for: pull) ? .prominent : .bordered)
-                    .disabled(model.busy || model.uncertain)
-                    .help(action.hint)
                 }
                 if actions.canMerge {
                     Button(model.mergingNumber == pull.number ? "Merging…" : "↳ Merge") { model.merge(pull) }

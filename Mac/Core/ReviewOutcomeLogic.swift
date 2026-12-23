@@ -232,7 +232,7 @@ struct ReviewOutcome: Equatable, Sendable {
     /// What the answer to the write named `call` replaces of the kept outcome and rounds.
     static func source(after call: String) -> Source {
         switch call {
-        case "update_code_review_finding": return .verdict
+        case "update_code_review_finding", "update_code_review_decision": return .verdict
         case "approve_pull", "withdraw_pull_approval": return .approval
         default: return .other
         }

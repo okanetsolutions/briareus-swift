@@ -1,6 +1,6 @@
-// A text block's inline Markdown with its image links drawn as previews in their place (Core's `Markdown.pieces`),
-// and the preview itself: the image fitted to the column, opening full screen on a tap (ImageViewer.swift). The Mac's
-// twin is Mac/App/Shared/MarkdownImage.swift.
+// A text block's inline Markdown with its image links drawn as previews and its video links as tiles in their place
+// (Core's `Markdown.pieces`), and the preview itself: the image fitted to the column, opening full screen on a tap
+// (ImageViewer.swift). The Mac's twin is Mac/App/Shared/MarkdownImage.swift.
 import SwiftUI
 
 /// A paragraph, list item or quote: its styled text, marked for the find bar, with each image link as a `MarkdownImage`.
@@ -16,6 +16,7 @@ struct InlineMarkdown: View {
                 switch piece {
                 case .text(let spans): Text(inlineMarkdown(spans: spans).marking(finding))
                 case .image(let url, let alt): MarkdownImage(url: url, alt: alt)
+                case .video(let url, let name): MarkdownVideo(url: url, name: name)
                 }
             }
         }
@@ -56,5 +57,22 @@ struct MarkdownImage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A video a reply links to: ▶ and its name, fetching nothing until a tap opens it in Safari's player.
+struct MarkdownVideo: View {
+    let url: String
+    let name: String
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        Button { if let u = URL(string: url) { openURL(u) } } label: {
+            Label(name, systemImage: "play.circle.fill").font(.footnote.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(Theme.field, in: RoundedRectangle(cornerRadius: BriareusRadius.lg, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Play \(name)").accessibilityHint("Opens in Safari")
     }
 }
