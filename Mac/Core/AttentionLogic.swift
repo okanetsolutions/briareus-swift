@@ -5,7 +5,7 @@ import Foundation
 
 /// One thing the server says is waiting on the operator (`GET /attention`): a question, a session that failed or was
 /// interrupted, a paused webhook, an SSH command or Slack message an agent asks approval for, or a
-/// pull request whose code review waits on a person (`review-limit`, `review-status`, `review-approval`).
+/// pull request whose code review waits on a person (`review-status`, `review-approval`).
 struct AttentionItem: Equatable, Sendable, Identifiable {
     var id: String
     var kind: String
@@ -80,7 +80,6 @@ struct AttentionItem: Equatable, Sendable, Identifiable {
         case "webhook-paused": return "Webhook paused"
         case "ssh": return "SSH approval"
         case "slack": return "Slack approval"
-        case "review-limit": return "Review rounds used"
         case "review-status": return "Review status unpublished"
         case "review-approval": return "Approval needed"
         default: return kind

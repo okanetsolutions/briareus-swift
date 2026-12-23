@@ -2,7 +2,7 @@
 #if os(iOS) && compiler(>=6.3)
 import CarPlay
 
-// An errand that takes words, such as Give feedback, in the car: dictated, or one of the project's saved prompts, as the
+// An errand that takes words, in the car: dictated, or one of the project's saved prompts, as the
 // phone's sheet and the Mac's 📚 offer them.
 @available(iOS 26.4, *)
 extension CarAssistant {

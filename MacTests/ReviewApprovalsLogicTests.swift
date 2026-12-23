@@ -76,7 +76,7 @@ final class ReviewApprovalsLogicTests: XCTestCase {
     func testAnApprovalAnswerReplacesTheOutcomeAndKeepsTheRounds() throws {
         let kept = ReviewOutcome.state(j(#"""
         {"reviewOutcome":{"outcome":"passed","approvals":{"enabled":true,"result":"pending","required":1,"valid":0,"missing":1}},
-         "reviewRounds":{"limit":3,"used":1}}
+         "reviewRounds":{"used":1}}
         """#))
         let answered = ReviewOutcome.state(j(#"""
         {"approval":{"id":5},"reviewOutcome":{"outcome":"passed","ready":true,
@@ -92,7 +92,7 @@ final class ReviewApprovalsLogicTests: XCTestCase {
         let o2 = try XCTUnwrap(ReviewOutcome(alone))
         XCTAssertEqual(o2.outcome, .passed)
         XCTAssertEqual(o2.approvals?.valid, 1)
-        XCTAssertEqual(o2.rounds?.limit, 3)
+        XCTAssertEqual(o2.rounds?.used, 1)
         // An answer with neither changes nothing.
         XCTAssertEqual(ReviewOutcome.state(j(#"{"approval":{"id":5}}"#), from: .approval, over: kept), kept)
     }

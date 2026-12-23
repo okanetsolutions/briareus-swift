@@ -1,12 +1,12 @@
 // The board's errands as a pull request row starts them: Run opens the Run tab, the others ask their input first when they
-// take one and start a paid session, and a code review refused at the project's round limit is offered once more on purpose.
+// take one and start a paid session.
 import Foundation
 
-extension BoardModel: ErrandDialogHost {
-    func start(_ pull: PullSummary, _ action: BoardAction, input: String?, continueReview: Bool = false) {
+extension BoardModel {
+    func start(_ pull: PullSummary, _ action: BoardAction, input: String?) {
         guard !busy, !uncertain, !pull.branch.isEmpty else { return }
         busy = true; startingNumber = pull.number; startingID = action.id
-        let args = action.arguments(repo: repo, number: pull.number, input: input, continueReview: continueReview)
+        let args = action.arguments(repo: repo, number: pull.number, input: input)
         Task {
             let r = await boardCall(action.operation, args, timeout: action.timeoutMs.map { TimeInterval($0) / 1000 })
             busy = false
@@ -22,7 +22,6 @@ extension BoardModel: ErrandDialogHost {
                 writeError = e.description
                 // A refusal is definite; anything else may have started the session.
                 if !e.isRefusal { uncertain = true }
-                offerAnotherRound(after: e, continued: continueReview) { [self] in start(pull, action, input: input, continueReview: true) }
             }
         }
     }

@@ -12,7 +12,7 @@ struct ReviewOutcomeSection: View {
                 BoardBadge(text: outcome.outcome.title, systemImage: outcome.outcome.symbol, color: Theme.color(outcome.outcome.tone))
                 Spacer(minLength: 8)
                 if let rounds = outcome.rounds {
-                    Text(rounds.line).font(.caption).foregroundStyle(Theme.color(rounds.tone))
+                    Text(rounds.line).font(.caption).foregroundStyle(Theme.muted)
                 }
             }
             .accessibilityElement(children: .combine)

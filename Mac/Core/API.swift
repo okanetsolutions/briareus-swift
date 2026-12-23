@@ -16,7 +16,7 @@ struct APIError: Error, Equatable, Sendable {
     var message: String?
     /// Seconds to wait; nil without a Retry-After header.
     var retryAfter: Double?
-    /// The refusal's machine-readable `code` when the server gave one (`review_round_limit`, say); nil otherwise.
+    /// The refusal's machine-readable `code` when the server gave one (`review_round_in_progress`, say); nil otherwise.
     var code: String?
     /// For a `.network` failure, the system's reason (a `URLError.Code` raw value), which says whether trying again at
     /// once may help (`readRetryDelay`); nil otherwise.
@@ -31,9 +31,6 @@ struct APIError: Error, Equatable, Sendable {
     /// A 4xx is a definite refusal, as is the core's missing GitHub token (a 503 sent before anything was tried);
     /// anything else may have gone through.
     var isRefusal: Bool { kind == .http && ((status >= 400 && status < 500) || missingGithubToken != nil) }
-    /// A code review refused because the pull request has used the project's `reviewRoundLimit` rounds: nothing started,
-    /// and sending it again with `continueReview` runs exactly one more (`BoardAction.arguments(continueReview:)`).
-    var isReviewRoundLimit: Bool { kind == .http && status == 409 && code == "review_round_limit" }
     /// The core's 503 `no GitHub token for <repo>`: neither the project's GitHub account nor GITHUB_TOKEN is set, so
     /// waiting will not help until an admin assigns one. Only that status with exactly that message counts.
     var missingGithubToken: String? { kind == .http && status == 503 ? missingGithubTokenRepo(message) : nil }

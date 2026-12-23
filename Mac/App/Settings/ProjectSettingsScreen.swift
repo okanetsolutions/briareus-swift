@@ -292,21 +292,20 @@ struct ProjectSettingsScreen: View {
         case .review:
             HStack(alignment: .top, spacing: 14) {
                 field(.prAuthor).frame(maxWidth: .infinity)
-                field(.roundLimit).frame(maxWidth: .infinity)
+                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
                 Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
             }
             ProjectReviewRules(state: state, choose: model.choose, toggle: model.toggle)
             runtimeRow(.review)
-            // The test sheet and test run errands run on the PR actions' runtime unless they name one; a run switched off has none.
+            // Each step runs on the PR actions' runtime unless it names one, whether an errand starts it or a QA run does.
             runtimeRow(.testSheet)
+            runtimeRow(.testRun)
             check(.testRun)
-            if state.bool(.testRun) { runtimeRow(.testRun).padding(.leading, 23) }
             Color.clear.frame(height: 4)
             field(.qaNotes)
             field(.sheetSteps)
         case .orchestrator:
             runtimeRow(.worker)
-            field(.budget)
             SettingsNote(text: "The orchestrator's standing instructions for this project live on the server, in its “Orchestrator instructions” template.")
             check(.isSelf)
         case .env:

@@ -1,8 +1,8 @@
 // What a pull request's code review amounts to, as the server computes it (`reviewOutcome` and `reviewRounds` in the
 // `GET /pulls/{number}/code-reviews` answer, and `reviewOutcome` again in a verdict save's answer): the outcome and why,
-// whether it is stale or ready, the rounds used against the project's limit, the security pass (ReviewSecurityLogic.swift) and the approvals the
-// change's risk asks for (with every approval on record, ReviewApprovalsLogic.swift). Both apps' Code reviews tab draw it
-// above the reviews. No UI here.
+// whether it is stale or ready, the rounds used, the security pass (ReviewSecurityLogic.swift) and the approvals the change's
+// risk asks for (with every approval on record, ReviewApprovalsLogic.swift). Both apps' Code reviews tab draw it above the
+// reviews. No UI here.
 import Foundation
 
 /// The outcome itself: never read from a label or an approval, only from the server's own records.
@@ -111,29 +111,16 @@ struct ReviewApprovals: Equatable, Sendable {
     var tone: RowTone { result == "satisfied" ? .ok : result == "not_required" ? .muted : .warn }
 }
 
-/// The pull request's review rounds against its project's `reviewRoundLimit`.
+/// The review rounds the pull request has used; the server puts no limit on them.
 struct ReviewRounds: Equatable, Sendable {
-    /// 0 for no limit.
-    var limit: Int
     var used: Int
-    var limitReached: Bool
-    /// How many rounds a person granted past the limit.
-    var continuations: Int
 
     init?(_ j: JSON) {
         guard j.isObject, let used = j["used"].truncatedInt else { return nil }
-        limit = j["limit"].truncatedInt ?? 0
         self.used = used
-        limitReached = j["limitReached"].is(true)
-        continuations = j["continuations"].truncatedInt ?? 0
     }
-    /// "2 of 3 rounds", "4 rounds" without a limit, "3 of 3 rounds · 1 granted past the limit".
-    var line: String {
-        var said = limit > 0 ? "\(used) of \(limit) round\(limit == 1 ? "" : "s")" : "\(used) round\(used == 1 ? "" : "s")"
-        if continuations > 0 { said += " \u{00B7} \(continuations) granted past the limit" }
-        return said
-    }
-    var tone: RowTone { limitReached ? .warn : .muted }
+    /// "1 round", "4 rounds".
+    var line: String { "\(used) round\(used == 1 ? "" : "s")" }
 }
 
 /// A pull request's review outcome, with its rounds, security pass and approvals.
@@ -217,15 +204,8 @@ struct ReviewOutcome: Equatable, Sendable {
 
     /// What blocks or explains the outcome, the blocking ones first; the notes, which only inform, after them.
     var listedReasons: [ReviewReason] { reasons.filter { !$0.isNote } + reasons.filter(\.isNote) }
-    /// Why the outcome is out of date, when it is: past the round limit no review of the new revision runs until a person
-    /// grants one more round.
-    var staleNote: String? {
-        guard stale else { return nil }
-        if rounds?.limitReached == true {
-            return "The pull request moved on from the reviewed revision, and its review rounds are used: no review runs until one more round is granted."
-        }
-        return "The pull request moved on from the reviewed revision."
-    }
+    /// Why the outcome is out of date, when it is.
+    var staleNote: String? { stale ? "The pull request moved on from the reviewed revision." : nil }
     /// A project that enforces the outcome on GitHub, whose commit status GitHub does not carry: not yet, being retried
     /// after a refusal, or refused for good.
     var statusNote: String? {

@@ -14,7 +14,7 @@ struct ReviewOutcomeCard: View {
                 Badge(glyph: outcome.outcome.symbol, text: outcome.outcome.title, color: Theme.color(outcome.outcome.tone))
                 Spacer(minLength: 8)
                 if let rounds = outcome.rounds {
-                    Text(rounds.line).font(Theme.caption).foregroundStyle(Theme.color(rounds.tone)).lineLimit(1)
+                    Text(rounds.line).font(Theme.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
             ForEach([outcome.readyNote, outcome.staleNote, outcome.statusNote].compactMap { $0 }, id: \.self) { note in

@@ -40,8 +40,7 @@ extension Session {
     func conversationRowDetail(now: Date = Date()) -> String {
         var parts: [String] = []
         if let provider { parts.append(provider) }
-        if raw["zeus"].is(true) { parts.append("\u{26A1} zeus") }
-        else if raw["orchestrator"].is(true) { parts.append("\u{1F9ED} orchestrator") }
+        if raw["orchestrator"].is(true) { parts.append("\u{1F9ED} orchestrator") }
         else if let branch = raw["branch"].nonEmpty { parts.append(branch) }
         parts.append(conversationState)
         if let created = boardDateParse(raw["createdAt"].string) { parts.append(formatRelative(created, now: now)) }

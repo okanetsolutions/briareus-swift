@@ -28,7 +28,7 @@ final class AttentionTests: XCTestCase {
     }
 
     func testAReviewItemWithoutASessionOpensItsPullRequest() {
-        let list = AttentionItem.parse(j(#"{"items":[{"id":"review-limit:o/r#7","kind":"review-limit","repo":"o/r","prNumber":7,"sessionId":null,"taskId":null,"title":"PR #7","summary":"3 of 3 rounds used"},{"id":"review-approval:o/r#8","kind":"review-approval","repo":"o/r","prNumber":8,"title":"PR #8"},{"id":"s3:question","kind":"question","repo":"o/r","prNumber":9,"sessionId":"s3","title":"Implement"},{"id":"review-status:x#1","kind":"review-status","prNumber":1,"title":"PR #1"}]}"#))
+        let list = AttentionItem.parse(j(#"{"items":[{"id":"review-status:o/r#7","kind":"review-status","repo":"o/r","prNumber":7,"sessionId":null,"taskId":null,"title":"PR #7","summary":"GitHub refused the status"},{"id":"review-approval:o/r#8","kind":"review-approval","repo":"o/r","prNumber":8,"title":"PR #8"},{"id":"s3:question","kind":"question","repo":"o/r","prNumber":9,"sessionId":"s3","title":"Implement"},{"id":"review-status:x#1","kind":"review-status","prNumber":1,"title":"PR #1"}]}"#))
         XCTAssertEqual(list.count, 4)
         XCTAssertEqual(list[0].pull?.repo, "o/r"); XCTAssertEqual(list[0].pull?.number, 7); XCTAssertNil(list[0].sessionID)
         XCTAssertEqual(list[1].pull?.number, 8)
@@ -40,7 +40,7 @@ final class AttentionTests: XCTestCase {
     }
 
     func testOnlyAReviewApprovalWithAPullRequestIsApprovedInPlace() {
-        let list = AttentionItem.parse(j(#"{"items":[{"id":"review-limit:o/r#7","kind":"review-limit","repo":"o/r","prNumber":7,"title":"PR #7"},{"id":"review-approval:o/r#8","kind":"review-approval","repo":"o/r","prNumber":8,"title":"PR #8"},{"id":"review-approval:x#2","kind":"review-approval","prNumber":2,"title":"PR #2"},{"id":"review-approval:o/r#9","kind":"review-approval","repo":"o/r","prNumber":9,"sessionId":"s9","title":"PR #9"},{"id":"ssh:r1","kind":"ssh","repo":"o/r","prNumber":8,"title":"web-1","request":{"id":"r1"}}]}"#))
+        let list = AttentionItem.parse(j(#"{"items":[{"id":"review-status:o/r#7","kind":"review-status","repo":"o/r","prNumber":7,"title":"PR #7"},{"id":"review-approval:o/r#8","kind":"review-approval","repo":"o/r","prNumber":8,"title":"PR #8"},{"id":"review-approval:x#2","kind":"review-approval","prNumber":2,"title":"PR #2"},{"id":"review-approval:o/r#9","kind":"review-approval","repo":"o/r","prNumber":9,"sessionId":"s9","title":"PR #9"},{"id":"ssh:r1","kind":"ssh","repo":"o/r","prNumber":8,"title":"web-1","request":{"id":"r1"}}]}"#))
         XCTAssertNil(list[0].approvalPull)
         XCTAssertEqual(list[1].approvalPull?.repo, "o/r"); XCTAssertEqual(list[1].approvalPull?.number, 8)
         // Without a project, or tied to a session, there is no pull request to read; another kind never is one.

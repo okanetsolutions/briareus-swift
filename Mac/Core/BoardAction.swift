@@ -1,5 +1,5 @@
-// The board's errands: what the server offers for a pull request, merged with the ones this app knows, what each one sends
-// to start its paid session, and the question a code review refused at the round limit asks before it is sent again.
+// The board's errands: what the server offers for a pull request, merged with the ones this app knows, and what each one
+// sends to start its paid session.
 import Foundation
 
 /// The question an errand asks before it starts.
@@ -29,24 +29,14 @@ struct BoardAction: Equatable, Sendable {
     /// Run answers only once the workspace is prepared and serving, which takes longer than a request is given. Nil = default.
     var timeoutMs: Int? { id == "run" ? 170_000 : nil }
     /// Every errand looks the pull request up by number. Input is sent trimmed, and only to an errand that asks for it.
-    /// `continueReview` asks a code review refused at the round limit for one more round on purpose; only a review sends it.
-    func arguments(repo: String, number: Int, input: String? = nil, continueReview: Bool = false) -> JSON {
+    func arguments(repo: String, number: Int, input: String? = nil) -> JSON {
         var args: JSON = ["repo": .string(repo), "prNumber": JSON(number)]
         if id != "run" { args["action"] = .string(id) }
-        if continueReview && id == "review" { args["continueReview"] = true }
         if self.input != nil, let input {
             let trimmed = input.cTrimmed
             if !trimmed.isEmpty { args["input"] = .string(trimmed) }
         }
         return args
-    }
-
-    /// What a person is asked when a code review is refused at the round limit: the server's account of what is unresolved,
-    /// then the one more round it would cost. Both apps ask it before sending the review again.
-    static func anotherRoundQuestion(_ refusal: APIError) -> String {
-        let said = refusal.message?.cTrimmed ?? ""
-        let lead = said.isEmpty ? "This pull request has used its review rounds." : said
-        return lead + " Run one more round on purpose? It starts a paid session."
     }
 
     /// The board's errands, in the order the Windows client shows them.

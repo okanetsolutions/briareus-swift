@@ -1,4 +1,4 @@
-// The question an errand such as Give feedback asks before its paid session starts: a box for the answer, which the
+// The question an errand that takes words asks before its paid session starts: a box for the answer, which the
 // project's saved prompts can fill, what it costs, and Start.
 import SwiftUI
 
