@@ -1,13 +1,11 @@
-// What Briareus costs the machine it runs on: an open session's CPU, memory, processes and workspace disk
-// (`GET /sessions/{id}/stats`), every open session's (`GET /stats/sessions`) and the server's own figures, disks and last
-// hour (`GET /stats/server`). Parsed here, and turned into the tiles, rows and chart series both apps' Resources screens
-// draw, so the iPhone and the Mac say the same thing.
+// What Briareus costs the machine it runs on: the server's own figures, disks and last hour (`GET /stats/server`).
+// Parsed here, and turned into the tiles and chart series both apps' Server screens draw, so the iPhone and the Mac say
+// the same thing.
 import Foundation
 
 // MARK: - Figures
 
-/// The machine the sessions share. `cpuPercent` (every core busy is 100) and `uptimeSeconds` come only with the server's
-/// stats.
+/// The machine Briareus runs on. `cpuPercent` counts every core: all of them busy is 100.
 struct HostStats: Equatable, Sendable {
     var cpus: Int
     var loadAverage: [Double]
@@ -29,97 +27,14 @@ struct HostStats: Equatable, Sendable {
     var usedMemoryBytes: Double { max(0, memoryBytes - freeMemoryBytes) }
 }
 
-/// The kinds of process a session runs, in the order the screens list them.
-enum ProcessRole: String, CaseIterable, Sendable {
-    case agent, serve, browser
-    var label: String {
-        switch self {
-        case .agent: return "Agent"
-        case .serve: return "\u{25B6} Run"
-        case .browser: return "Shared browser"
-        }
-    }
-}
-
-/// CPU (100 is one core busy; nil on the first sample after a restart), resident memory and a process count.
+/// The Briareus process's CPU (100 is one core busy; nil on the first sample after a restart) and resident memory.
 struct ProcessFigures: Equatable, Sendable {
     var cpuPercent: Double?
     var memoryBytes: Double
-    var processes: Int
 
     init(_ j: JSON) {
         cpuPercent = j["cpuPercent"].number
         memoryBytes = j["memoryBytes"].number ?? 0
-        processes = j["processes"].int ?? 0
-    }
-    init(cpuPercent: Double?, memoryBytes: Double, processes: Int) {
-        self.cpuPercent = cpuPercent; self.memoryBytes = memoryBytes; self.processes = processes
-    }
-}
-
-/// An open session right now: its processes together, each kind running, and its workspace's size once measured.
-struct SessionStats: Equatable, Sendable {
-    var sessionId: String
-    var at: Date?
-    var total: ProcessFigures
-    /// The kinds running, in `ProcessRole` order; a kind with nothing running is absent.
-    var roles: [RoleFigures]
-    var diskBytes: Double?
-    var diskMeasuredAt: Date?
-
-    init?(_ j: JSON) {
-        guard j.isObject, let id = j["sessionId"].nonEmpty else { return nil }
-        sessionId = id
-        at = epochMs(j["at"])
-        total = ProcessFigures(j)
-        roles = ProcessRole.allCases.compactMap { r in
-            j["roles"][r.rawValue].isObject ? RoleFigures(role: r, figures: ProcessFigures(j["roles"][r.rawValue])) : nil
-        }
-        diskBytes = j["disk"]["bytes"].number
-        diskMeasuredAt = epochMs(j["disk"]["measuredAt"])
-    }
-}
-
-/// One kind of process a session runs, and its figures.
-struct RoleFigures: Equatable, Sendable {
-    var role: ProcessRole
-    var figures: ProcessFigures
-}
-
-/// One point of a session's last hour.
-struct SessionStatsSample: Equatable, Sendable {
-    var at: Date
-    var figures: ProcessFigures
-    init?(_ j: JSON) {
-        guard let at = epochMs(j["at"]) else { return nil }
-        self.at = at
-        figures = ProcessFigures(j)
-    }
-}
-
-/// `GET /sessions/{id}/stats`. `stats` is nil and `history` empty while the session is not open.
-struct SessionStatsReading: Equatable, Sendable {
-    var stats: SessionStats?
-    var history: [SessionStatsSample]
-    var host: HostStats
-
-    init?(_ j: JSON) {
-        guard j.isObject, j["host"].isObject else { return nil }
-        stats = SessionStats(j["stats"])
-        history = j["history"].items.compactMap(SessionStatsSample.init)
-        host = HostStats(j["host"])
-    }
-    var isOpen: Bool { stats != nil }
-}
-
-/// `GET /stats/sessions`: the machine and every open session of the token's projects.
-struct OpenSessionsStats: Equatable, Sendable {
-    var host: HostStats
-    var sessions: [SessionStats]
-    init?(_ j: JSON) {
-        guard j.isObject, j["host"].isObject else { return nil }
-        host = HostStats(j["host"])
-        sessions = j["sessions"].items.compactMap(SessionStats.init)
     }
 }
 
@@ -157,7 +72,7 @@ struct ServerStatsSample: Equatable, Sendable {
     }
 }
 
-/// `GET /stats/server`: the machine, the Briareus process, its disks, the open sessions together and the last hour.
+/// `GET /stats/server`: the machine, the Briareus process, its disks and the last hour.
 struct ServerStats: Equatable, Sendable {
     var host: HostStats
     var process: ProcessFigures
@@ -166,25 +81,18 @@ struct ServerStats: Equatable, Sendable {
     var processUptimeSeconds: Double?
     var nodeVersion: String?
     var disks: [StatsDisk]
-    var openSessions: Int
-    var sessions: ProcessFigures
-    var sessionsDiskBytes: Double
     var history: [ServerStatsSample]
 
     init?(_ j: JSON) {
         guard j.isObject, j["host"].isObject else { return nil }
         host = HostStats(j["host"])
         let p = j["process"]
-        process = ProcessFigures(cpuPercent: p["cpuPercent"].number, memoryBytes: p["memoryBytes"].number ?? 0, processes: 1)
+        process = ProcessFigures(p)
         heapUsedBytes = p["heapUsedBytes"].number ?? 0
         heapTotalBytes = p["heapTotalBytes"].number ?? 0
         processUptimeSeconds = p["uptimeSeconds"].number
         nodeVersion = p["nodeVersion"].nonEmpty
         disks = j["disks"].items.map(StatsDisk.init)
-        let s = j["sessions"]
-        openSessions = s["open"].int ?? 0
-        sessions = ProcessFigures(s)
-        sessionsDiskBytes = s["diskBytes"].number ?? 0
         history = j["history"].items.compactMap(ServerStatsSample.init)
     }
 }
@@ -257,17 +165,6 @@ struct StatTile: Equatable, Sendable, Identifiable {
     var tone: RowTone { statsTone(fraction) }
 }
 
-/// A row of figures: a session or one kind of its processes.
-struct StatsRow: Equatable, Sendable, Identifiable {
-    var id: String
-    var title: String
-    var cpu: String
-    var memory: String
-    var detail: String
-    /// The session's CPU as a share of the whole machine, for its bar.
-    var cpuShare: Double?
-}
-
 /// A line over the last hour. `unit` says how its axis reads.
 struct StatsSeries: Equatable, Sendable, Identifiable {
     enum Unit: Equatable, Sendable { case percent, bytes, bytesPerSecond }
@@ -303,90 +200,8 @@ struct StatsChart: Equatable, Sendable, Identifiable {
     var plots: Bool { series.contains { $0.points.count > 1 || !$0.isolatedPoints.isEmpty } }
 }
 
-extension SessionStatsReading {
-    /// CPU (as a share of every core), memory (of the machine's), processes and the workspace's disk.
-    var tiles: [StatTile] {
-        guard let s = stats else { return [] }
-        let cores = Double(max(host.cpus, 1)) * 100
-        return [
-            StatTile(id: "cpu", label: "CPU", value: StatsFormat.percent(s.total.cpuPercent),
-                     detail: "of one core \u{00B7} \(host.cpus) on the machine", fraction: statsShare(s.total.cpuPercent, of: cores)),
-            StatTile(id: "memory", label: "Memory", value: StatsFormat.bytes(s.total.memoryBytes),
-                     detail: "of \(StatsFormat.bytes(host.memoryBytes))", fraction: statsShare(s.total.memoryBytes, of: host.memoryBytes)),
-            StatTile(id: "processes", label: "Processes", value: "\(s.total.processes)",
-                     detail: s.roles.map(\.role.label).joined(separator: ", "), fraction: nil),
-            StatTile(id: "disk", label: "Workspace", value: s.diskBytes.map(StatsFormat.bytes) ?? "\u{2014}",
-                     detail: s.diskBytes == nil ? "not measured yet" : "on disk", fraction: nil),
-        ]
-    }
-    /// One row per kind of process running.
-    var roleRows: [StatsRow] {
-        guard let s = stats else { return [] }
-        let cores = Double(max(host.cpus, 1)) * 100
-        return s.roles.map { r in
-            StatsRow(id: r.role.rawValue, title: r.role.label, cpu: StatsFormat.percent(r.figures.cpuPercent),
-                     memory: StatsFormat.bytes(r.figures.memoryBytes), detail: StatsFormat.processes(r.figures.processes),
-                     cpuShare: statsShare(r.figures.cpuPercent, of: cores))
-        }
-    }
-    var charts: [StatsChart] {
-        [
-            StatsChart(id: "cpu", title: "CPU", series: [
-                StatsSeries(id: "cpu", label: "Session", unit: .percent,
-                            points: history.compactMap { s in s.figures.cpuPercent.map { .init(at: s.at, value: $0) } }, slot: 0),
-            ]),
-            StatsChart(id: "memory", title: "Memory", series: [
-                StatsSeries(id: "memory", label: "Session", unit: .bytes,
-                            points: history.map { .init(at: $0.at, value: $0.figures.memoryBytes) }, slot: 1),
-            ]),
-        ]
-    }
-}
-
-/// The conversations this device has read, every project's list together: what names an open session's row and which
-/// record the row opens its Resources with.
-struct KnownSessions: Sendable {
-    var sessions: [Session]
-
-    init(_ sessions: [Session]) { self.sessions = sessions }
-    /// Each of `repos`' conversation lists: as `held` has it (the iPhone's feed of a project, with live records its
-    /// saved list may not have yet), else as saved (`sessions:<repo>`).
-    init(repos: [String], held: (String) -> [Session]? = { _ in nil }, cache: DiskCache) {
-        sessions = repos.flatMap { held($0) ?? cache.value("sessions:\($0)").flatMap(Session.parseList) ?? [] }
-    }
-
-    /// Each conversation's title by its id; the first of a repeated id wins.
-    var titles: [String: String] { Dictionary(sessions.map { ($0.id, $0.displayTitle) }) { a, _ in a } }
-    /// The conversation's record as it was read, else its id and the row's name.
-    func record(_ row: StatsRow) -> JSON {
-        sessions.first { $0.id == row.id }?.raw ?? ["id": .string(row.id), "title": .string(row.title)]
-    }
-}
-
-extension OpenSessionsStats {
-    /// The open sessions, the busiest first, named by the conversations read.
-    func rows(known: KnownSessions) -> [StatsRow] { rows(titles: known.titles) }
-
-    /// The open sessions, the busiest first (CPU, then memory); `titles` names each by its id, else the id stands.
-    func rows(titles: [String: String]) -> [StatsRow] {
-        let cores = Double(max(host.cpus, 1)) * 100
-        return sessions
-            .sorted { a, b in
-                let ca = a.total.cpuPercent ?? -1, cb = b.total.cpuPercent ?? -1
-                return ca != cb ? ca > cb : a.total.memoryBytes > b.total.memoryBytes
-            }
-            .map { s in
-                var detail = [StatsFormat.processes(s.total.processes)]
-                if let disk = s.diskBytes { detail.append("\(StatsFormat.bytes(disk)) on disk") }
-                return StatsRow(id: s.sessionId, title: titles[s.sessionId].flatMap { $0.isEmpty ? nil : $0 } ?? s.sessionId,
-                                cpu: StatsFormat.percent(s.total.cpuPercent), memory: StatsFormat.bytes(s.total.memoryBytes),
-                                detail: detail.joined(separator: " \u{00B7} "), cpuShare: statsShare(s.total.cpuPercent, of: cores))
-            }
-    }
-}
-
 extension ServerStats {
-    /// The machine first (CPU, memory, load, uptime), then the Briareus process and the open sessions together.
+    /// The machine first (CPU, memory, load, uptime), then the Briareus process.
     var tiles: [StatTile] {
         let cores = Double(max(host.cpus, 1)) * 100
         return [
@@ -402,10 +217,6 @@ extension ServerStats {
                      detail: "\(StatsFormat.bytes(process.memoryBytes)) \u{00B7} up \(StatsFormat.uptime(processUptimeSeconds))"
                         + (nodeVersion.map { " \u{00B7} Node \($0)" } ?? ""),
                      fraction: statsShare(process.cpuPercent, of: cores)),
-            StatTile(id: "sessions", label: "Open sessions", value: "\(openSessions)",
-                     detail: "\(StatsFormat.percent(sessions.cpuPercent)) \u{00B7} \(StatsFormat.bytes(sessions.memoryBytes)) \u{00B7} "
-                        + "\(StatsFormat.bytes(sessionsDiskBytes)) on disk",
-                     fraction: statsShare(sessions.cpuPercent, of: cores)),
         ]
     }
     /// One gauge per disk: what is used of it.

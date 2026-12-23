@@ -247,9 +247,6 @@ struct ConversationScreen: View {
                 if store.supports("session_webhook") {
                     Button(s.raw["webhook"]["armed"].is(true) ? "Webhook \u{25CF}" : "Webhook", systemImage: "bolt") { navigate(.webhook(session: s.raw)) }
                 }
-                if store.supports("session_stats") {
-                    Button("Resources", systemImage: "gauge.with.dots.needle.33percent") { navigate(.sessionStats(session: s.raw)) }
-                }
             }
             Section {
                 SessionPinButton(model: model)

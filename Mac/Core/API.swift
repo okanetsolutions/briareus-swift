@@ -197,7 +197,6 @@ struct APIRoute: Sendable {
         .init(name: "usage_all", method: "GET", path: "usage/all"),   // every project's spend; a filter given as an array repeats
         // What the machine is spending on Briareus: every open session's CPU, memory and processes, and the server's own
         // figures, disks and last hour (StatsLogic.swift).
-        .init(name: "sessions_stats", method: "GET", path: "stats/sessions"),
         .init(name: "server_stats", method: "GET", path: "stats/server"),
         // Observed GitHub checks across the token's projects: totals and trends, and the runs one page at a time (CILogic.swift).
         .init(name: "ci_stats", method: "GET", path: "stats/ci"),
@@ -253,7 +252,6 @@ struct APIRoute: Sendable {
         .init(name: "qa", method: "POST", path: "sessions", set: "qa"),
         .init(name: "session", method: "GET", path: "sessions/{sessionId}"),
         // What an open session costs the machine now, with its last hour of samples.
-        .init(name: "session_stats", method: "GET", path: "sessions/{sessionId}/stats"),
         // One session followed live (an event stream): transcript lines as they are written, and its record on change.
         .init(name: "session_events", method: "GET", path: "sessions/{sessionId}/events"),
         // Every session of the token's projects followed on one connection (an event stream).

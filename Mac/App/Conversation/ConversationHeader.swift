@@ -25,12 +25,6 @@ func conversationHeaderButtons(_ model: ConversationModel, store: Store) -> [Hea
         out.append(HeaderButton(glyph: "envelope", label: on ? "\u{2709} Mail wake \u{25CF}" : "\u{2709} Mail wake",
                                 tip: on ? "Mail wake (on)" : "Mail wake") { Navigator.shared.push(.mailWake(session: s.raw)) })
     }
-    // What the session costs the machine, for any token.
-    if store.supports("session_stats") {
-        out.append(HeaderButton(glyph: "gauge.with.dots.needle.33percent", label: "Resources", tip: "CPU, memory and disk") {
-            Navigator.shared.push(.sessionStats(session: s.raw))
-        })
-    }
     if store.supports("pin") {
         out.append(HeaderButton(glyph: s.pinSymbol, label: s.pinLabel, tip: s.pinLabel, enabled: can) { model.mutate("pin", s.pinBody) })
     }

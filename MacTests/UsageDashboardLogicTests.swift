@@ -16,14 +16,14 @@ final class UsageDashboardLogicTests: XCTestCase {
     }
 
     func testCatalogChangesKeepSupportedSelectionsAndReturnUnsupportedOnesToUsage() {
-        let offered = UsageDashboardTab.available { $0 == "sessions_stats" }
-        XCTAssertEqual(UsageDashboardTab.server(.sessions).resolved(in: offered), .server(.sessions))
+        let offered = UsageDashboardTab.available { $0 == "ssh_monitoring" }
+        XCTAssertEqual(UsageDashboardTab.server(.sshServers).resolved(in: offered), .server(.sshServers))
         XCTAssertEqual(UsageDashboardTab.server(.history).resolved(in: offered), .usage)
         XCTAssertEqual(UsageDashboardTab.usage.resolved(in: offered), .usage)
         XCTAssertEqual(UsageDashboardTab.server(.overview).resolved(in: [.usage]), .usage)
     }
 
-    func testSessionsOnlyTokenStillGetsItsResourcesBesideUsage() {
-        XCTAssertEqual(UsageDashboardTab.available { $0 == "sessions_stats" }, [.usage, .server(.sessions)])
+    func testMonitoringOnlyTokenStillGetsItsServersBesideUsage() {
+        XCTAssertEqual(UsageDashboardTab.available { $0 == "ssh_monitoring" }, [.usage, .server(.sshServers)])
     }
 }

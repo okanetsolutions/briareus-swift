@@ -15,7 +15,7 @@ struct ServerStatsScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             if !embedded {
-                PaneHeader(title: "\u{25A4} Server", subtitle: model.server.map { "\($0.host.cpus) cores \u{00B7} \($0.openSessions) open sessions" },
+                PaneHeader(title: "\u{25A4} Server", subtitle: model.server.map { "\($0.host.cpus) cores" },
                            buttons: model.tab == .sshServers ? [] : [HeaderButton(glyph: "arrow.clockwise", tip: "Refresh this tab") { Task { await model.load() } }])
                 TabNav {
                     ForEach(model.tabs) { tab in
@@ -45,11 +45,7 @@ struct ServerStatsScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if model.tab == .sessions {
-            if model.sessionsLoaded {
-                OpenSessionsList(rows: model.rows, open: model.open)
-            } else if model.error == nil { LoadingNote() }
-        } else if let server = model.server {
+        if let server = model.server {
             switch model.tab {
             case .overview:
                 SectionTitle(title: "Machine and Briareus")
@@ -61,7 +57,7 @@ struct ServerStatsScreen: View {
                 SectionTitle(title: "Storage")
                 if server.diskTiles.isEmpty { EmptyNote(title: "No disks are reported.") }
                 StatTiles(width: width, tiles: server.diskTiles)
-            case .sessions, .sshServers: EmptyView()
+            case .sshServers: EmptyView()
             }
         } else if model.error == nil { LoadingNote() }
     }
@@ -78,20 +74,6 @@ private struct RegisteredServersTab: View {
             }
             SSHMonitoringScreen(serverID: serverID, embedded: true, selectServer: { serverID = $0 })
                 .id(serverID)
-        }
-    }
-}
-
-/// The open sessions, each a row that opens its own Resources.
-private struct OpenSessionsList: View {
-    var rows: [StatsRow]
-    var open: (StatsRow) -> Void
-    var body: some View {
-        SectionTitle(title: "Open sessions")
-        if rows.isEmpty { EmptyNote(title: "No session is open.") }
-        ForEach(rows) { row in
-            Button { open(row) } label: { StatsRowView(row: row).contentShape(Rectangle()) }
-                .buttonStyle(.plain).help("See what this session costs")
         }
     }
 }

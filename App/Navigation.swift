@@ -31,7 +31,6 @@ enum Destination: Hashable, Identifiable {
     /// A session's ⚡ Webhook: its settings, URLs and keys.
     case webhook(session: JSON)
     /// A session's Resources: what it costs the machine; `session` is its record.
-    case sessionStats(session: JSON)
     /// The Server dashboard: the machine, the Briareus process, its disks and the open sessions.
     case serverStats
     /// CI/CD history across the projects: totals, trends and the runs themselves.
@@ -61,7 +60,6 @@ enum Destination: Hashable, Identifiable {
         case .forgeAccountSettings(let row, _): return "forge-account:\(row?["id"].int.map(String.init) ?? "new")"
         case .slackWorkspaceSettings(let row, _): return "slack-workspace:\(row?["id"].int.map(String.init) ?? "new")"
         case .webhook(let session): return "webhook:\(session["id"].string ?? "")"
-        case .sessionStats(let session): return "session-stats:\(session["id"].string ?? "")"
         case .serverStats: return "server-stats"
         case .ciStats: return "ci-stats"
         case .sshMonitoring(let id): return "ssh-monitoring:\(id.map { String($0) } ?? "all")"
@@ -92,7 +90,6 @@ enum Destination: Hashable, Identifiable {
         case .forgeAccountSettings(let row, let defaults): ForgeAccountSettingsScreen(row: row, defaults: defaults)
         case .slackWorkspaceSettings(let row, let defaults): SlackWorkspaceSettingsScreen(row: row, defaults: defaults)
         case .webhook(let session): WebhookScreen(session: session)
-        case .sessionStats(let session): SessionStatsScreen(session: session)
         case .serverStats: ServerStatsScreen()
         case .ciStats: CIStatsScreen()
         case .sshMonitoring(let id): SSHMonitoringScreen(serverID: id)

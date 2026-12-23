@@ -45,7 +45,6 @@ enum Screen: Hashable, Identifiable {
     /// A session's ✉ Mail wake rules, pushed over its conversation as the webhook is.
     case mailWake(session: JSON)
     /// A session's Resources, pushed over its conversation or from the Server dashboard; `session` is its record.
-    case sessionStats(session: JSON)
     /// The Server dashboard: the machine, the Briareus process, its disks and the open sessions.
     case serverStats
     /// CI/CD history across the token's projects: totals, a daily chart, repositories, failing checks and recent runs.
@@ -81,7 +80,6 @@ enum Screen: Hashable, Identifiable {
         case .templatesSettings: return "settings-templates"
         case .webhook(let session): return "webhook:\(session["id"].string ?? "")"
         case .mailWake(let session): return "mail-wake:\(session["id"].string ?? "")"
-        case .sessionStats(let session): return "session-stats:\(session["id"].string ?? "")"
         case .serverStats: return "server-stats"
         case .ciStats: return "ci-stats"
         case .sshMonitoring(let id): return "ssh-monitoring:\(id.map { String($0) } ?? "all")"
@@ -96,7 +94,7 @@ enum Screen: Hashable, Identifiable {
         case .newSession(let repo): return repo
         case .conversation(_, let session): return session.flatMap { Session(raw: $0).repo }
         case .board(let repo), .pull(let repo, _, _, _), .pullFiles(let repo, _), .issue(let repo, _): return repo
-        case .webhook(let session), .mailWake(let session), .sessionStats(let session): return Session(raw: session).repo
+        case .webhook(let session), .mailWake(let session): return Session(raw: session).repo
         default: return nil
         }
     }
