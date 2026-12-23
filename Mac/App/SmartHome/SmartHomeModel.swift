@@ -95,22 +95,20 @@ final class SmartHomeModel: ObservableObject {
 
         let status = await boardCall("home_assistant")
         guard mine == epoch else { return nil }
-        guard let answer = status.value else { return failed(status.error) }
-        link = .init(answer)
+        guard let connection = status.value else { return failed(status.error) }
+        link = .init(connection)
         guard link == .connected else { entities = nil; error = nil; return nil }
 
-        let devices = await boardCall("home_assistant_entities")
+        let read = await boardCall("home_assistant_entities")
         guard mine == epoch else { return nil }
-        guard let answer = devices.value else { return failed(devices.error) }
-        guard let list = HomeAssistant.entities(answer) else { return failed(APIError(.nonJSON)) }
-        if entities != list { entities = list }
+        guard let devices = read.value.flatMap(HomeAssistant.entities) else { return failed(read.error ?? APIError(.nonJSON)) }
+        if entities != devices { entities = devices }
         uncertain = false
         if actions == nil, Store.shared.supports("home_assistant_services") {
             let services = await boardCall("home_assistant_services")
             guard mine == epoch else { return nil }
-            guard let answer = services.value else { return failed(services.error) }
-            guard let list = HomeAction.parse(answer) else { return failed(APIError(.nonJSON)) }
-            actions = list
+            guard let offered = services.value.flatMap(HomeAction.parse) else { return failed(services.error ?? APIError(.nonJSON)) }
+            actions = offered
         }
         if error != nil { error = nil }
         return nil
