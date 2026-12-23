@@ -485,3 +485,14 @@ struct TranscriptFind: Equatable, Sendable {
         current = (current + (backward ? matches.count - 1 : 1)) % matches.count
     }
 }
+
+// MARK: - Writes whose outcome is unknown
+
+/// The project's newest conversations, for whoever started one and never heard back: it is among them if it was made.
+func recentStarts(_ sessions: [Session], repo: String) -> [Session] {
+    Array(sessions.filter { $0.repo == repo }.sorted { ($0.raw["createdAt"].string ?? "") > ($1.raw["createdAt"].string ?? "") }.prefix(5))
+}
+/// Whether the answer to a write to session `id` says it went through: a message's carries that session.
+func confirmsWrite(_ operation: String, session id: String, _ answer: JSON) -> Bool {
+    operation != "message" || Session(answer["session"])?.id == id
+}

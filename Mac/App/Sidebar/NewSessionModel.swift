@@ -20,7 +20,12 @@ final class NewSessionModel: ObservableObject {
     @Published private(set) var branch: String?
     @Published private(set) var workspace = WorkspaceMode.worktree
     @Published private(set) var busy = false
+    /// The last start may have gone through: no other goes until the project's conversations have been read.
     @Published private(set) var uncertain = false
+    /// The project's newest conversations then, the one it may have made among them.
+    @Published private(set) var recent: [Session]?
+    @Published private(set) var checking = false
+    private var startedRepo: String?
     @Published private(set) var error: String?
 
     let composer = ComposerState()
@@ -195,13 +200,13 @@ final class NewSessionModel: ObservableObject {
         if let ids = files.ids { args["attachments"] = ids }
         args.merge(workspace.arguments(branch: branch))
         if let runtime { args.merge(runtime.arguments) }
-        busy = true; error = nil
+        busy = true; error = nil; recent = nil; startedRepo = p.repo
         startTask = Task {
             do {
                 let answer = try await Store.shared.call("start_session", args)
                 busy = false
                 if Task.isCancelled { return }
-                guard let started = Session(answer["session"]) else { error = "The server returned an unexpected response."; return }
+                guard let started = Session(answer["session"]) else { throw APIError(.nonJSON) }
                 composer.text = ""
                 files.sent(args["attachments"].isNull ? nil : args["attachments"])
                 post(.sessionsChanged, ["repo": p.repo])
@@ -212,6 +217,19 @@ final class NewSessionModel: ObservableObject {
                 self.error = errorText(error)
                 if !((error as? APIError)?.isRefusal ?? false) { uncertain = true }
             }
+        }
+    }
+
+    func checkStart() {
+        guard uncertain, !checking, let repo = startedRepo else { return }
+        checking = true
+        Task {
+            defer { checking = false }
+            do {
+                guard let all = Session.parseList(try await Store.shared.call("sessions", ["repo": .string(repo)])) else { throw APIError(.nonJSON) }
+                recent = recentStarts(all, repo: repo)
+                uncertain = false; error = nil
+            } catch { if !error.isCancellation { self.error = errorText(error) } }
         }
     }
 }

@@ -229,10 +229,14 @@ final class ConversationModel: ObservableObject {
         var args: JSON = ["sessionId": .string(id)]
         args.merge(extra)
         Task {
-            do { _ = try await Store.shared.call(name, args) } catch {
+            do {
+                guard confirmsWrite(name, session: id, try await Store.shared.call(name, args)) else { throw APIError(.nonJSON) }
+            } catch {
                 busy = false
                 writeError = errorText(error)
-                uncertain = true
+                // A refusal changed nothing, but often means that what is on show is old; anything else may have gone through.
+                uncertain = !((error as? APIError)?.isRefusal ?? false)
+                if !uncertain { await refresh(full: false) }
                 return
             }
             busy = false
@@ -299,10 +303,15 @@ final class ConversationModel: ObservableObject {
         composer.focusNow()
     }
 
-    func refreshOutcome() {
+    /// Everything again, as the user asked. Only such a read, once it succeeds, lifts the block an uncertain write left:
+    /// one begun before the write, or that failed, says nothing about it.
+    func reload() async {
+        while loading { try? await Task.sleep(for: .milliseconds(50)) }
+        guard await refresh(full: true) == nil else { return }
         uncertain = false; writeError = nil
-        Task { await refresh(full: false) }
     }
+    func refreshOutcome() { Task { await reload() } }
+    func dismissWriteError() { writeError = nil }
 
 }
 
@@ -367,9 +376,7 @@ struct ConversationScreen: View {
             // Recording cannot go on in the background: what was said until then is transcribed, as if stopped.
             if !active && model.voice.state == .recording { model.voice.stop() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in
-            Task { await model.refresh(full: true) }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in model.refreshOutcome() }
         .onReceive(NotificationCenter.default.publisher(for: .conversationSessionOperation)) { note in
             guard let info = note.userInfo, info["id"] as? String == sessionID, let operation = info["operation"] as? String else { return }
             model.mutate(operation, (info["extra"] as? JSON) ?? [:])

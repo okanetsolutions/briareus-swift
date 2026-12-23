@@ -172,7 +172,9 @@ final class ConversationScreenModel: ObservableObject {
         var args: JSON = ["sessionId": .string(id)]
         args.merge(extra)
         Task {
-            do { try await Store.shared.call(name, args) } catch {
+            do {
+                guard confirmsWrite(name, session: id, try await Store.shared.call(name, args)) else { throw APIError(.nonJSON) }
+            } catch {
                 busy = false
                 if error.isCancellation { return }
                 writeError = errorText(error)
@@ -213,10 +215,14 @@ final class ConversationScreenModel: ObservableObject {
         mutate("message", extra)
     }
 
-    func refreshOutcome() {
+    /// Everything again, as the user asked. Only such a read, once it succeeds, lifts the block an uncertain write left:
+    /// one begun before the write, or that failed, says nothing about it.
+    func reload() async {
+        while loading { try? await Task.sleep(for: .milliseconds(50)) }
+        guard await refresh(full: true) == nil else { return }
         uncertain = false; writeError = nil
-        Task { await refresh(full: false) }
     }
+    func refreshOutcome() { Task { await reload() } }
 
     func toggle(_ seq: Int) {
         if expanded.contains(seq) { expanded.remove(seq) } else { expanded.insert(seq) }

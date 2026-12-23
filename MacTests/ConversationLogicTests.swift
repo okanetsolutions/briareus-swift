@@ -253,4 +253,19 @@ final class ConversationLogicTests: XCTestCase {
         XCTAssertEqual(pieces.flatMap { findOccurrences(of: "example", in: $0) }.count, 1)
         XCTAssertEqual(markdownFindPieces("# Title\n\nplain [docs](https://x.example/page)"), ["Title", "plain docs"])
     }
+
+    func testAnUnansweredStartIsLookedForAmongTheNewest() {
+        let sessions = (1...7).map { n in
+            Session(raw: ["id": .string("s\(n)"), "status": "idle", "repo": n == 7 ? "o/b" : "o/a", "createdAt": .string("2026-12-0\(n)")])
+        }
+        XCTAssertEqual(recentStarts(sessions, repo: "o/a").map(\.id), ["s6", "s5", "s4", "s3", "s2"])
+        XCTAssertTrue(recentStarts(sessions, repo: "o/c").isEmpty)
+    }
+
+    func testAMessageIsConfirmedOnlyByItsOwnSession() {
+        XCTAssertTrue(confirmsWrite("message", session: "s1", ["session": ["id": "s1", "status": "running"]]))
+        XCTAssertFalse(confirmsWrite("message", session: "s1", ["session": ["id": "s2", "status": "running"]]))
+        XCTAssertFalse(confirmsWrite("message", session: "s1", ["ok": true]))
+        XCTAssertTrue(confirmsWrite("rename", session: "s1", ["ok": true]))
+    }
 }

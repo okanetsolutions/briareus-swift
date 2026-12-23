@@ -49,6 +49,7 @@ struct NewSessionScreen: View {
             Text("Pick a provider and model below, then describe what to build.")
                 .font(Theme.body).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
+            if model.uncertain || model.recent != nil { NewSessionOutcome(model: model).padding(.top, 16) }
             if model.projects.isEmpty {
                 Text("No projects yet, so there is nothing to build. Add one in \u{2699} Settings \u{2192} Projects.")
                     .font(Theme.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
@@ -57,6 +58,28 @@ struct NewSessionScreen: View {
             }
         }
         .frame(maxWidth: 640)
+    }
+}
+
+/// After a start that got no answer: the way to look for its conversation, then the project's newest ones.
+private struct NewSessionOutcome: View {
+    @ObservedObject var model: NewSessionModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.uncertain {
+                NoticeBox(message: "The session may have started. Refresh the project\u{2019}s conversations before trying again.")
+                Button(model.checking ? "Checking conversations\u{2026}" : "Refresh and check outcome") { model.checkStart() }
+                    .dashButton(.bordered).disabled(model.checking)
+            } else if let recent = model.recent {
+                EmptyNote(title: recent.isEmpty ? "The project has no conversations."
+                          : "Check the project\u{2019}s recent conversations before trying again.")
+                ForEach(recent, id: \.id) { s in
+                    SessionRow(session: s, background: Theme.raise) { Navigator.shared.show(.conversation(id: s.id, session: s.raw)) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
