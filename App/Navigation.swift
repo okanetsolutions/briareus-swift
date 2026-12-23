@@ -30,8 +30,7 @@ enum Destination: Hashable, Identifiable {
     case slackWorkspaceSettings(row: JSON?, defaults: JSON?)
     /// A session's ⚡ Webhook: its settings, URLs and keys.
     case webhook(session: JSON)
-    /// A session's Resources: what it costs the machine; `session` is its record.
-    /// The Server dashboard: the machine, the Briareus process, its disks and the open sessions.
+    /// The Server dashboard: the machine, the Briareus process and its disks.
     case serverStats
     /// CI/CD history across the projects: totals, trends and the runs themselves.
     case ciStats

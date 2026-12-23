@@ -36,6 +36,8 @@ final class ProjectFilesModel: ObservableObject {
     /// Go to File's query; while it holds anything, its matches stand in for the tree.
     @Published var query = ""
     private var reading: Task<Void, Never>?
+    /// The server's tree was read, not only the one saved from the last visit.
+    private var treeRead = false
     private var gen = 0
 
     enum IndexState {
@@ -77,7 +79,7 @@ final class ProjectFilesModel: ObservableObject {
 
     /// Reads the tree once, and the branches for the picker.
     func load() {
-        if tree != nil || reading != nil { return }
+        if treeRead || reading != nil { return }
         read()
     }
     func refresh() {
@@ -123,8 +125,9 @@ final class ProjectFilesModel: ObservableObject {
                 return
             }
             Store.shared.cache.store(v, key)
-            if self.tree?.sha != tree.sha { self.files = [:] }
-            self.tree = tree
+            // A file still on its way from the saved tree's commit is dropped with those already open.
+            if self.tree?.sha != tree.sha { self.files = [:]; self.gen += 1 }
+            self.tree = tree; self.treeRead = true
             self.expanded = self.expanded.filter { tree.entries[$0]?.folder == true }
             // Tabs whose file this branch does not have close; the others read again.
             self.tabs = self.tabs.filter { tree.entries[$0]?.folder == false }

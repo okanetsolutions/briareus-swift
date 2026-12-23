@@ -4,11 +4,11 @@ import SwiftUI
 struct SearchField: View {
     let prompt: String
     @Binding var text: String
-    /// Enter, for a list whose first row it opens.
-    var submit: () -> Void = {}
+    /// Enter, for a list whose first row it opens; the box then lets go of the keyboard.
+    var submit: (() -> Void)?
     @FocusState private var focused: Bool
 
-    init(_ prompt: String, text: Binding<String>, submit: @escaping () -> Void = {}) {
+    init(_ prompt: String, text: Binding<String>, submit: (() -> Void)? = nil) {
         self.prompt = prompt; _text = text; self.submit = submit
     }
 
@@ -18,7 +18,7 @@ struct SearchField: View {
             TextField(prompt, text: $text)
                 .textFieldStyle(.plain).font(Theme.footnote).foregroundStyle(Theme.ink)
                 .focused($focused)
-                .onSubmit(submit)
+                .onSubmit { if let submit { submit(); focused = false } }
                 .onExitCommand { text = ""; focused = false }
             if !text.isEmpty {
                 Button { text = "" } label: { Image(systemName: "xmark.circle.fill").font(Theme.caption) }

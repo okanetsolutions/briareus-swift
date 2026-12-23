@@ -47,7 +47,7 @@ private struct SecurityLine: View {
     }
 }
 
-/// A line that opens what is under it.
+/// What is folded under a titled line.
 private struct SecurityFold<Content: View>: View {
     let title: String
     var color = Theme.ink
@@ -55,18 +55,7 @@ private struct SecurityFold<Content: View>: View {
     @State private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { open.toggle() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right").font(Theme.caption2).foregroundStyle(Theme.muted).frame(width: 16)
-                    Text(title).font(Theme.footnoteSemibold).foregroundStyle(color)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).handCursor()
-            .accessibilityLabel("\(title), \(open ? "collapse" : "expand")")
-            if open { content.padding(.leading, 22) }
-        }
+        FoldSection(open: $open, name: title) { Text(title).font(Theme.footnoteSemibold).foregroundStyle(color) } content: { content }
     }
 }
 

@@ -15,6 +15,12 @@ final class PullRecordTests: XCTestCase {
         XCTAssertEqual(r.head, "b")
         XCTAssertEqual(r.base, "main")
         XCTAssertFalse(PullRecord(number: 4, pr: .null, row: nil).isOpen)
+        XCTAssertNil(PullRecord(number: 4, pr: .null).headSha)
+        XCTAssertFalse(PullRecord(number: 4, pr: .null).hasChecks)
+        let checked = PullRecord(number: 4, pr: j(#"{"headSha":"h","checks":{"runs":[{"name":"unit"}],"passed":3,"pending":2,"failed":1}}"#))
+        XCTAssertEqual(checked.headSha, "h")
+        XCTAssertTrue(checked.hasChecks)
+        XCTAssertEqual([checked.passedChecks, checked.pendingChecks, checked.failedChecks], [3, 2, 1])
     }
 
     func testMergeNeedsAnOpenNonDraftAtAKnownHead() {

@@ -201,13 +201,15 @@ final class ClientUpdatesTests: XCTestCase {
         let resolved = try APIClient.resolve(pin, ["sessionId": "abc", "pinned": true])
         XCTAssertEqual(resolved.path, "sessions/abc"); XCTAssertEqual(resolved.rest, ["pinned": true])
     }
-    func testPrintingIsOffByDefaultPreservedAndAbsentOnOlderServers() throws {
-        var form = ProjectFormState(row: ["id": 1, "repo": "o/r", "printToolsEnabled": false])
-        XCTAssertTrue(form.offered(.printing)); XCTAssertFalse(form.bool(.printing))
-        form.bools[.printing] = true
-        let body = try form.body().get()
-        XCTAssertEqual(body["printToolsEnabled"], true)
-        XCTAssertFalse(ProjectFormState(row: ["repo": "o/r"]).offered(.printing))
+    func testPrintingAndMailAreOffByDefaultPreservedAndAbsentOnOlderServers() throws {
+        for (field, key) in [(ProjectField.printing, "printToolsEnabled"), (.mail, "mailToolsEnabled")] {
+            var form = ProjectFormState(row: ["id": 1, "repo": "o/r", key: false])
+            XCTAssertTrue(form.offered(field)); XCTAssertFalse(form.bool(field))
+            form.bools[field] = true
+            let body = try form.body().get()
+            XCTAssertEqual(body[key], true)
+            XCTAssertFalse(ProjectFormState(row: ["repo": "o/r"]).offered(field))
+        }
     }
     func testSSHMonitoringRetainsUnknownRatesAndStaleState() throws {
         let server = try XCTUnwrap(SSHResourceServer(["id": 1700000000000, "label": "Remote", "repo": "o/r", "enabled": true, "monitoringEnabled": true, "stale": true, "latest": ["at": 60000, "metrics": nil]]))

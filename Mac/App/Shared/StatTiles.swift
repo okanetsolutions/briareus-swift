@@ -1,4 +1,4 @@
-// Stat tiles, as the dashboards draw them (📊 Usage, ▤ Server, a session's Resources, CI/CD): the label, the figure, a gauge when
+// Stat tiles, as the dashboards draw them (📊 Usage, ▤ Server, CI/CD): the label, the figure, a gauge when
 // the figure is a share of something, and the line under it. The values and a gauge's tone are Core's `StatTile`.
 import SwiftUI
 

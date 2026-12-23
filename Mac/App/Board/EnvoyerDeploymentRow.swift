@@ -3,31 +3,25 @@
 import SwiftUI
 
 struct EnvoyerDeploymentRow: View {
-    let row: JSON
+    let row: EnvoyerDeploymentSummary
     @ObservedObject var model: ProjectEnvoyerModel
     @ObservedObject private var store = Store.shared
 
     var body: some View {
-        let id = store.supports("envoyer_deployment") ? row["id"].int : nil
-        let open = id != nil && model.opened == id
-        VStack(alignment: .leading, spacing: 8) {
-            if let id {
-                Button { model.toggle(id) } label: { line(open: open).contentShape(Rectangle()) }.buttonStyle(.plain).handCursor()
-            } else { line(open: nil) }
-            if open { details.padding(.leading, 18) }
-        }
+        if store.supports("envoyer_deployment"), let id = row.id {
+            FoldSection(open: Binding(get: { model.opened == id }, set: { _ in model.toggle(id) }),
+                        name: "\(row.status) \(row.commit) \(row.message)") { line } content: { details }
+        } else { line }
     }
 
-    private func line(open: Bool?) -> some View {
-        let status = row["status"].string ?? ""
-        return HStack(spacing: 8) {
-            if let open { Image(systemName: open ? "chevron.down" : "chevron.right").font(Theme.caption2).foregroundStyle(Theme.muted).frame(width: 10) }
-            Text(status).font(Theme.caption2).foregroundStyle(Theme.color(EnvoyerDeployment.tone(status))).frame(width: 64, alignment: .leading)
-            Text(String((row["commit_hash"].string ?? row["commitHash"].string ?? "").prefix(8))).font(Theme.monoSmall)
-            Text(row["commit_message"].string ?? row["commitMessage"].string ?? "").font(Theme.footnote).lineLimit(1)
+    private var line: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(row.status).font(Theme.caption2).foregroundStyle(Theme.color(row.tone)).frame(width: 64, alignment: .leading)
+            Text(row.commit).font(Theme.monoSmall)
+            Text(row.message).font(Theme.footnote).lineLimit(1)
             Spacer()
-            Text(row["commit_branch"].string ?? row["branch"].string ?? "").font(Theme.caption).foregroundStyle(Theme.muted)
-            Text(row["created_at"].string ?? row["createdAt"].string ?? "").font(Theme.caption).foregroundStyle(Theme.muted)
+            Text(row.branch).font(Theme.caption).foregroundStyle(Theme.muted)
+            Text(row.created).font(Theme.caption).foregroundStyle(Theme.muted)
         }
     }
 

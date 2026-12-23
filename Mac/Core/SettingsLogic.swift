@@ -91,7 +91,7 @@ enum ProjectTab: Int, CaseIterable, Sendable {
 
 enum ProjectField: Int, CaseIterable, Sendable {
     case repo, label, enabled, localDir, localLimit, board
-    case setup, php, printing
+    case setup, php, printing, mail
     case dbName, dbExt
     case prAuthor, testRun, qaNotes, sheetSteps
     case securityReview, enforceOutcome, benchmark
@@ -111,6 +111,7 @@ enum ProjectField: Int, CaseIterable, Sendable {
         case .board: return SettingsField(key: "projectBoard", kind: .board, label: "GitHub Projects board", cue: "https://github.com/orgs/acme/projects/1/views/2",
             hint: "The board the project's ▦ Board tab shows: its address on GitHub, with the view whose filter and columns it follows. The project's GitHub account (or the server's GITHUB_TOKEN without one) needs Projects: read. Leave empty for no Board tab.", mono: true)
         case .printing: return SettingsField(key: "printToolsEnabled", kind: .bool, label: "Allow sessions to print on the server’s printers", hint: "Gives interactive sessions access to the server’s CUPS printers; off by default.")
+        case .mail: return SettingsField(key: "mailToolsEnabled", kind: .bool, label: "Allow sessions to access connected email accounts", hint: "Gives interactive sessions access to their owner's connected mailboxes, which mail wake needs; off by default.")
         case .setup: return SettingsField(key: "setupCommands", kind: .list, label: "Setup commands",
             hint: "One shell command per line, run in the checkout in order before the session starts. The first failure aborts the session.", rows: 6, mono: true)
         case .php: return SettingsField(key: "phpBinDir", kind: .text, label: "PHP bin directory", cue: "/usr/bin (or ~/.phpenv/versions/8.4/bin)",
@@ -160,7 +161,7 @@ enum ProjectField: Int, CaseIterable, Sendable {
     /// The project and how a checkout of it is set up share the first tab.
     var tab: ProjectTab {
         switch self {
-        case .repo, .label, .enabled, .localDir, .localLimit, .board, .setup, .php, .printing: return .project
+        case .repo, .label, .enabled, .localDir, .localLimit, .board, .setup, .php, .printing, .mail: return .project
         case .dbName, .dbExt: return .database
         case .prAuthor, .testRun, .qaNotes, .sheetSteps, .securityReview, .enforceOutcome, .benchmark: return .review
         case .isSelf: return .orchestrator

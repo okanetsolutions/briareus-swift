@@ -37,7 +37,7 @@ struct SecurityScreen: View {
             if model.pulls.isEmpty { EmptyNote(title: "No open pull requests") }
             else {
                 EmptyNote(title: "None of these projects asks for a security review.",
-                          detail: "Turn it on in a project's settings, Code review tab.")
+                          detail: "Turn it on in a project's settings, \(ProjectTab.review.title) tab.")
             }
         }
     }

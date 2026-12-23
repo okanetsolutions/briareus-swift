@@ -19,6 +19,8 @@ final class ConversationModel: ObservableObject {
     @Published private(set) var busy = false
     @Published private(set) var loading = false
     @Published private(set) var uncertain = false
+    /// Each write's start and end, which tell a read begun before one from a read that says how it went.
+    private var writes = WriteMarks()
     @Published private(set) var error: String?
     @Published private(set) var writeError: String?
     /// Tool and preparation blocks opened, by their first event's sequence.
@@ -225,21 +227,21 @@ final class ConversationModel: ObservableObject {
 
     func mutate(_ name: String, _ extra: JSON = [:]) {
         if busy || uncertain { return }
-        busy = true; writeError = nil
+        busy = true; writeError = nil; writes.begin()
         var args: JSON = ["sessionId": .string(id)]
         args.merge(extra)
         Task {
             do {
                 guard confirmsWrite(name, session: id, try await Store.shared.call(name, args)) else { throw APIError(.nonJSON) }
             } catch {
-                busy = false
+                busy = false; writes.end()
                 writeError = errorText(error)
                 // A refusal changed nothing, but often means that what is on show is old; anything else may have gone through.
                 uncertain = !((error as? APIError)?.isRefusal ?? false)
                 if !uncertain { await refresh(full: false) }
                 return
             }
-            busy = false
+            busy = false; writes.end()
             let repo = session.repo ?? initial.repo
             switch name {
             case "message":
@@ -308,7 +310,8 @@ final class ConversationModel: ObservableObject {
     func reload() async {
         // A cancelled task no longer sleeps: it leaves rather than spin here while the read it waits for needs the thread.
         while loading { do { try await Task.sleep(for: .milliseconds(50)) } catch { return } }
-        guard await refresh(full: true) == nil else { return }
+        let mark = writes.mark
+        guard await refresh(full: true) == nil, writes.holds(mark) else { return }
         uncertain = false; writeError = nil
     }
     func refreshOutcome() { Task { await reload() } }
@@ -363,8 +366,7 @@ struct ConversationScreen: View {
         .onChange(of: model.expanded) { _, _ in model.findRefresh() }
         .task(id: store.active) { await model.run() }
         .task { await model.follow() }
-        // A turn that began or ended may have started or stopped serving it.
-        .task(id: model.session.status) { await preview.load(session: sessionID) }
+        .task(id: SessionPreviewModel.mark(model.session)) { await preview.load(session: sessionID) }
         .onAppear {
             model.showPanel()
             stick = true
@@ -377,7 +379,10 @@ struct ConversationScreen: View {
             // Recording cannot go on in the background: what was said until then is transcribed, as if stopped.
             if !active && model.voice.state == .recording { model.voice.stop() }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in model.refreshOutcome() }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in
+            model.refreshOutcome()
+            Task { await preview.load(session: sessionID) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .conversationSessionOperation)) { note in
             guard let info = note.userInfo, info["id"] as? String == sessionID, let operation = info["operation"] as? String else { return }
             model.mutate(operation, (info["extra"] as? JSON) ?? [:])

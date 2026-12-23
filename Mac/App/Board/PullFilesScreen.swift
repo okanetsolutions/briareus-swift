@@ -162,7 +162,7 @@ struct PullFilesView: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(verbatim: "\(model.list.files.count) file\(model.list.files.count == 1 ? "" : "s")").font(Theme.captionSemibold).foregroundStyle(Theme.muted)
                 .lineLimit(1).padding(.horizontal, 6).padding(.bottom, 5)
-            if let head = model.list.pr["headSha"].nonEmpty { RepoArchiveButton(repo: model.repo, ref: head).padding(.horizontal, 6).padding(.bottom, 5) }
+            if let head = model.list.headSha { RepoArchiveButton(repo: model.repo, ref: head).padding(.horizontal, 6).padding(.bottom, 5) }
             ForEach(rows, id: \.node) { row in
                 let node = tree.nodes[row.node]
                 TreeRow(node: node, indent: row.indent, open: !model.collapsed.contains(node.path),

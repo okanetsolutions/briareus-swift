@@ -78,23 +78,13 @@ private struct RiskReasonList: View {
     @Binding var open: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button { open.toggle() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: open ? "chevron.down" : "chevron.right").font(Theme.caption2).foregroundStyle(Theme.muted).frame(width: 16)
-                    Text("What set the risk").font(Theme.footnote).foregroundStyle(Theme.ink)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).handCursor()
-            if open {
-                ForEach(reasons) { reason in
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        if let tier = reason.tier { Badge(text: tier, color: Theme.muted) }
-                        Text(reason.message).font(Theme.footnote).foregroundStyle(Theme.ink).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.leading, 22)
+        let title = "What set the risk"
+        FoldSection(open: $open, name: title) { Text(title).font(Theme.footnote).foregroundStyle(Theme.ink) } content: {
+            ForEach(reasons) { reason in
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if let tier = reason.tier { Badge(text: tier, color: Theme.muted) }
+                    Text(reason.message).font(Theme.footnote).foregroundStyle(Theme.ink).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

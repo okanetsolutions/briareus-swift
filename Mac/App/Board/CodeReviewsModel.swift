@@ -31,7 +31,9 @@ final class CodeReviewsModel: ObservableObject {
     @Published private(set) var editError: String?
     /// The verdicts standing on the pull request's claims, once read; nil when this server does not list them.
     @Published private(set) var decisions: [CodeReviewDecision]?
-    /// The claim being ruled on, in its editor under it, and why its last read or save failed.
+    /// Why they could not be read, while there are none to show.
+    @Published private(set) var decisionsError: String?
+    /// The claim being ruled on, in its editor under it, and why the last ruling was not saved.
     @Published private(set) var ruling: CodeReviewDecisionEdit?
     @Published private(set) var decisionError: String?
     /// Each write's start and end. A `code_reviews` read that began before a write, or while one was under way, may
@@ -162,8 +164,9 @@ final class CodeReviewsModel: ObservableObject {
         switch await boardCall("code_review_decisions", ["repo": .string(repo), "pr": JSON(number)]) {
         case .success(let answer):
             guard writes.holds(mark), let parsed = CodeReviewDecision.parse(answer) else { return }
+            decisionsError = nil
             if parsed != decisions { decisions = parsed }
-        case .failure(let e): if e.kind != .cancelled && decisions == nil { decisionError = e.description }
+        case .failure(let e): if e.kind != .cancelled && decisions == nil { decisionsError = e.description }
         }
     }
 

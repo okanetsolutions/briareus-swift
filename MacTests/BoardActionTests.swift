@@ -1,5 +1,5 @@
-// Ported from the Windows client's tests/core_board_tests.c: the errands a pull request is offered, what each one sends,
-// and the extra round a code review asks for past the round limit (BoardAction.swift).
+// Ported from the Windows client's tests/core_board_tests.c: the errands a pull request is offered and what each one
+// sends (BoardAction.swift).
 import XCTest
 @testable import BriareusMacCore
 

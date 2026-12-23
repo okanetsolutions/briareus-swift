@@ -19,7 +19,7 @@ struct CodeReviewDecisionsCard: View {
                     }
                 }
             }
-        } else if let error = model.decisionError { Notice(message: error) }
+        } else if let error = model.decisionsError { Notice(message: error) }
     }
 }
 

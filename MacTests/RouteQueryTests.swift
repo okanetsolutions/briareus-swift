@@ -70,4 +70,12 @@ final class RouteQueryTests: XCTestCase {
         let body = JSON.parse(String(decoding: rec.body ?? Data(), as: UTF8.self))!
         XCTAssertEqual(body["planId"].string, "p1"); XCTAssertTrue(body["repo"].isNull)
     }
+
+    func testAHomeActionSendsTheTypedObjectAsItsBody() async throws {
+        let rec = Recorder(response: #"{"entities":[]}"#)
+        let client = try APIClient(address: ServerAddress("https://example.com")!, token: "brm_" + String(repeating: "a", count: 43), transport: rec)
+        _ = try await client.call("home_assistant_action", ["domain": "light", "service": "turn_on", "returnResponse": 1, "data": ["domain": "x"]])
+        XCTAssertEqual(rec.url?.absoluteString, "https://example.com/api/v1/home-assistant/services/light/turn_on?returnResponse=1")
+        XCTAssertEqual(rec.body.flatMap { JSON.parse($0) }, ["domain": "x"])
+    }
 }

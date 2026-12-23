@@ -15,6 +15,8 @@ final class SessionToolsModel: ObservableObject {
     @Published private(set) var savingAlarm: String?
     /// A save whose outcome is unknown: the list is read again before another is sent.
     @Published private(set) var alarmsUncertain = false
+    /// Each alarm write's start and end: a read of the list that one of them overtook may predate it.
+    private var writes = WriteMarks()
 
     /// Published from here since the screen opened, newest first.
     @Published private(set) var published: [PublishedFile] = []
@@ -73,8 +75,11 @@ final class SessionToolsModel: ObservableObject {
 
     func loadAlarms() async {
         guard readsAlarms else { return }
+        let mark = writes.mark
         switch await boardCall("session_alarms", arguments) {
         case .success(let answer):
+            // One that a write overtook is shown only for want of another, and settles nothing.
+            guard writes.holds(mark) else { alarms = alarms ?? SessionAlarm.parse(answer); return }
             alarms = SessionAlarm.parse(answer)
             alarmsError = alarms == nil ? unexpectedResponse : nil
             alarmsUncertain = false
@@ -98,15 +103,18 @@ final class SessionToolsModel: ObservableObject {
     /// One write, then the list as the server has it. An outcome that is not known holds the next alarm until that read.
     private func writeAlarm(_ key: String, _ call: String, _ args: JSON, done: @escaping @MainActor () -> Void) {
         savingAlarm = key; alarmsError = nil
+        writes.begin()
         Task {
             defer { savingAlarm = nil }
-            switch await boardCall(call, args) {
+            let saved = await boardCall(call, args)
+            writes.end()
+            switch saved {
             case .success:
                 done()
                 await loadAlarms()
             case .failure(let e):
                 guard e.kind != .cancelled else { return }
-                alarmsUncertain = !e.isRefusal
+                if !e.isRefusal { alarmsUncertain = true }
                 alarmsError = e.isRefusal ? e.description : "\(e.description) The change may have been saved; read the alarms again before repeating it."
             }
         }

@@ -278,7 +278,7 @@ struct ProjectSettingsScreen: View {
         switch model.tab {
         case .project:
             SettingsPair { field(.repo) } right: { field(.label) }
-            check(.enabled); check(.printing)
+            check(.enabled); check(.printing); check(.mail)
             Color.clear.frame(height: 4)
             field(.localDir)
             field(.localLimit)

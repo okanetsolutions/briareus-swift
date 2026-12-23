@@ -42,7 +42,8 @@ View (`App/**`, `Mac/App/**`) -> Model (`@MainActor ObservableObject`, `*Model.s
 | A session's Tools (side question, alarms, published files, linked pull request) | n/a | `Conversation/SessionToolsScreen.swift` | `SessionToolsLogic.swift` |
 | Notifications of pinned conversations | n/a | `Shared/SessionNotifier.swift`, fed by `ProjectsModel` | `SessionNotices.swift` |
 | Smart home | n/a | `SmartHome/` | `HomeAssistantLogic.swift` |
-| CI rates, project backup, Envoyer deployment | n/a | `Settings/CIRatesCard.swift`, `Settings/ProjectBackupRow.swift`, `Board/EnvoyerDeploymentRow.swift` | `ServerAdminLogic.swift`, `EnvoyerLogic.swift` |
+| A project's jobs: its checkout's update and its database's backup | n/a | `Settings/ProjectJobRows.swift` | `ServerAdminLogic.swift` |
+| CI rates, Envoyer deployment | n/a | `Settings/CIRatesCard.swift`, `Board/EnvoyerDeploymentRow.swift` | `ServerAdminLogic.swift`, `EnvoyerLogic.swift` |
 | Mail accounts | n/a | `Settings/MailSettingsScreen.swift` | `Mail.swift` |
 
 ## Component catalog
@@ -53,7 +54,7 @@ Search here before writing a component.
 
 **Mac shared rows** (`Mac/App/Shared/Rows.swift`): `Badges` from `pullBadges(_:stack:) -> [BadgeSpec]`, `LabelChips`, `SessionRow`, `LinkedRow`, `MetaLine`/`MetaPart`, `PullRow`, `EpicProgress`, `IssueRowView`; glyph helpers `labelColor`, `reviewGlyph`. Also `MarkdownView`/`CodeBlock`, `SelectableText`, `BrowserView`.
 
-**Mac board kit** (`Mac/App/Board/BoardKit.swift`): `boardCall`, `BoardPopupMenu`, `ActionInputDialog`, `BoardRule`, `BoardBox`, `StatePill`, `BranchChip`, `WordFlow`, `CommentHead`, `CheckCounts`, `GlyphLabel`; `DiffBox` (a file's diff) and `RepoArchiveButton` (the Files tab and a pull request's files), each in its own file. The project's GitHub account on the board's screens (`Mac/App/Board/GithubAccountPieces.swift`): `GithubAccountItem` (in the pull request's sidebar), `BoardGithubAccountBox` (under the board's lists), `GithubRefusalNote` (given the screen's `ProjectGithubAccountModel`; `boxed` for the ▦ Board tab) and `StandaloneGithubRefusalNote` (owning its own, for a screen that keeps none). The pull request page's sidebar is `PullSidebar` (`Mac/App/Board/PullSidebar.swift`). Its errands (`Mac/App/Board/BoardErrands.swift`): `actionIcon`, `ErrandLabel`, `rowActions`, `afterThisEvent`.
+**Mac board kit** (`Mac/App/Board/BoardKit.swift`): `boardCall`, `BoardPopupMenu`, `ActionInputDialog`, `BoardRule`, `BoardBox`, `StatePill`, `BranchChip`, `WordFlow`, `CommentHead`, `CheckCounts`, `GlyphLabel`; `DiffBox` (a file's diff), `RepoArchiveButton` (the Files tab and a pull request's files), `SidebarSection` (an item of a pull request's or an issue's sidebar) and `FoldSection` (a line that opens what is under it), each in its own file. The project's GitHub account on the board's screens (`Mac/App/Board/GithubAccountPieces.swift`): `GithubAccountItem` (in the pull request's sidebar), `BoardGithubAccountBox` (under the board's lists), `GithubRefusalNote` (given the screen's `ProjectGithubAccountModel`; `boxed` for the ▦ Board tab) and `StandaloneGithubRefusalNote` (owning its own, for a screen that keeps none). The pull request page's sidebar is `PullSidebar` (`Mac/App/Board/PullSidebar.swift`). Its errands (`Mac/App/Board/BoardErrands.swift`): `actionIcon`, `ErrandLabel`, `rowActions`, `afterThisEvent`.
 
 **Mac settings kit** (`Mac/App/Settings/SettingsKit.swift`): `SettingsPage`, `SettingsTabs`, `SettingsFieldBox`, `SettingsFieldLabel`, `SettingsTextArea`, `SettingsCheck`, `SettingsSelect`, `SettingsLabeledSelect`, `SettingsPair`, `SettingsStatusRow`, `SettingsHint`, `SettingsNote`, `SettingsHelpIcon`, `PopupMenu`.
 
@@ -82,7 +83,7 @@ Converged, for reference when a similar pair appears:
 | `BoardPullRow` / `PullRow` | `PullRowContent`: marks (`PullMark`), their tones and symbols, the who line |
 | `BoardIssueRow` / `IssueRowView`, both epic bars | `IssueRowContent` (`RowFact`), `SubIssueProgress` |
 | Session and linked rows | `Session.isClosed`, `LinkedState`; the rest was already Core (`displayTitle`, `sessionSubtitle`, `BoardLink.reference`) |
-| `BoardLabelChips` / `LabelChips` | `PullLabel.rgb`; each `Theme.color(_ label:)` draws it |
+| `BoardLabelChips` / `LabelChips` | `PullLabel.readableHex(on:)`; each `Theme.color(_ label:)` draws it |
 | `reviewStyle` / `reviewGlyph` | `ReviewStatus.symbol` and `.tone` (the Mac's symbol set, which mirrors Windows) |
 | `boardErrands` / `rowActions`, suggested and destructive errands | `BoardAction.startable`, `isSuggested(for:)`, `isDestructive`. The errand symbols stay per app: the Mac's are emoji that mirror Windows, and iPhone menus need SF Symbols |
 | The two `PullModel`s | `PullRecord` (reads, merge and branch-update gating and bodies, edit echo), `PullSnapshot`, `RunServe` (the Run tab) |

@@ -1,6 +1,30 @@
-// One Envoyer deployment in full (`GET /envoyer/accounts/{id}/projects/{project}/deployments/{deployment}`): its facts and
-// how each step went on each server. The server passes Envoyer's own fields through.
+// A project's Envoyer deployments: each as the list shows it, and one in full (`GET
+// /envoyer/accounts/{id}/projects/{project}/deployments/{deployment}`), its facts and how each step went on each server.
+// The server passes Envoyer's own fields through.
 import Foundation
+
+/// A deployment as a row of the list shows it. Older servers spelled its fields in camel case.
+struct EnvoyerDeploymentSummary: Equatable, Sendable {
+    /// What opens it in full; nil when the server named none.
+    let id: Int?
+    let status: String
+    /// The commit's first 8 digits.
+    let commit: String
+    let message: String
+    let branch: String
+    let created: String
+    var tone: RowTone { EnvoyerDeployment.tone(status) }
+
+    init(_ j: JSON) {
+        func text(_ keys: String...) -> String { keys.lazy.compactMap { j[$0].nonEmpty }.first ?? "" }
+        id = j["id"].int.flatMap { $0 > 0 ? $0 : nil }
+        status = text("status")
+        commit = String(text("commit_hash", "commitHash").prefix(8))
+        message = text("commit_message", "commitMessage")
+        branch = text("commit_branch", "branch")
+        created = text("created_at", "createdAt")
+    }
+}
 
 struct EnvoyerDeployment: Equatable, Sendable, Identifiable {
     struct Fact: Equatable, Sendable { var label: String; var value: String }

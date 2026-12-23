@@ -19,7 +19,7 @@ struct PullMain: View {
                 default:
                     Description(model: model)
                     if PullCommitsModel.offered {
-                        PullCommitsList(repo: model.repo, number: model.number, headSha: model.pr["headSha"].nonEmpty).padding(.top, 16)
+                        PullCommitsList(repo: model.repo, number: model.number, headSha: model.record.headSha).padding(.top, 16)
                     }
                 }
             }

@@ -12,6 +12,7 @@ final class CIRatesModel: ObservableObject {
 
     static var offered: Bool { Store.shared.isAdmin && Store.shared.supports("ci_rates") }
     var saves: Bool { Store.shared.supports("set_ci_rates") }
+    var dirty: Bool { form?.isDirty == true }
     var canSave: Bool { saves && !saving && form?.canSave == true }
 
     func load() async {
@@ -25,7 +26,7 @@ final class CIRatesModel: ObservableObject {
     private func take(_ rates: JSON) {
         guard let read = CIRatesForm(rates: rates, stats: stats) else { error = unexpectedResponse; return }
         error = nil
-        if form?.isDirty != true { form = read }
+        if !dirty { form = read }
     }
     func save() {
         guard canSave, let form else { return }
@@ -47,6 +48,15 @@ struct CIRatesCard: View {
     @StateObject private var model = CIRatesModel()
 
     var body: some View {
+        Card(padding: 14) { rates }
+            .padding(.bottom, 20)
+            .task { await model.load() }
+            .onChange(of: model.dirty) { _, dirty in
+                if dirty { guardLeaving { !model.dirty || confirmDiscard("Discard the unsaved CI rates?") } }
+            }
+    }
+
+    private var rates: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("CI rates").font(Theme.bodySemibold).foregroundStyle(Theme.ink)
             if let error = model.error { Notice(message: error) }
@@ -65,11 +75,6 @@ struct CIRatesCard: View {
                 }
             } else if model.error == nil { LoadingNote() }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: BriareusRadius.lg).fill(Theme.raise))
-        .overlay(RoundedRectangle(cornerRadius: BriareusRadius.lg).strokeBorder(Theme.line, lineWidth: 1))
-        .padding(.bottom, 20)
-        .task { await model.load() }
     }
 
     private func text(_ group: String) -> Binding<String> {

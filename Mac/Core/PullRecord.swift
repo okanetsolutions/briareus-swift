@@ -36,6 +36,11 @@ struct PullRecord {
     var base: String? { pr["baseRef"].string ?? row.flatMap { $0.baseBranch.isEmpty ? nil : $0.baseBranch } }
     /// The issues it closes: the board's links, or what the pull request names.
     var closes: [BoardLink] { row.map(\.issues).flatMap { $0.isEmpty ? nil : $0 } ?? BoardLink.parseList(pr["issues"]) }
+    /// The commit it was last read at.
+    var headSha: String? { pr["headSha"].nonEmpty }
+    /// Whether any check reported, and how many ended well.
+    var hasChecks: Bool { pr["checks"]["runs"].count > 0 }
+    var passedChecks: Int { pr["checks"]["passed"].int32 ?? 0 }
     var failedChecks: Int { pr["checks"]["failed"].int32 ?? 0 }
     var pendingChecks: Int { pr["checks"]["pending"].int32 ?? 0 }
     /// The description as last read, given the one `pull_description` read; an edit starts from it.

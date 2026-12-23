@@ -9,7 +9,7 @@ final class ProjectEnvoyerModel: ObservableObject {
     @Published private(set) var accounts: [JSON] = []
     @Published private(set) var projects: [JSON] = []
     @Published private(set) var servers: [JSON] = []
-    @Published private(set) var deployments: [JSON] = []
+    @Published private(set) var deployments: [EnvoyerDeploymentSummary] = []
     @Published var account: Int?
     @Published var project: Int?
     @Published private(set) var error: String?
@@ -60,7 +60,7 @@ final class ProjectEnvoyerModel: ObservableObject {
         let (sr, dr) = await (s, d)
         guard account == a, project == p else { return }  // the selection moved on while these were loading
         servers = sr.value?["servers"].items ?? []
-        deployments = dr.value?["deployments"].items ?? []
+        deployments = dr.value?["deployments"].items.map(EnvoyerDeploymentSummary.init) ?? []
         if let e = dr.error ?? sr.error { error = e.serverMessage } else { error = nil }
     }
     /// Opens a deployment's facts and steps under its row, or folds them.

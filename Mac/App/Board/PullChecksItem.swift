@@ -28,29 +28,24 @@ struct PullChecksItem: View {
     let repo: String
     let number: Int
     /// The pull request as read: its head and the counts of its checks.
-    let pr: JSON
+    let record: PullRecord
     @StateObject private var model = PullChecksModel()
 
     var body: some View {
-        let counts = pr["checks"]
-        let passed = counts["passed"].int32 ?? 0, pending = counts["pending"].int32 ?? 0, failed = counts["failed"].int32 ?? 0
-        VStack(alignment: .leading, spacing: 0) {
-            Text("Checks").font(Theme.captionSemibold).foregroundStyle(Theme.muted).lineLimit(1).padding(.bottom, 8)
-            VStack(alignment: .leading, spacing: 4) {
-                if counts["runs"].count == 0 { Text("No checks reported").font(Theme.caption).foregroundStyle(Theme.muted) }
-                else { CheckCounts(passed: passed, pending: pending, failed: failed) }
-                if let error = model.error { Notice(message: error) }
-                if let list = model.checks {
-                    ForEach(Array(list.checks.enumerated()), id: \.offset) { _, check in PullCheckRow(check: check) }
-                    ForEach(list.warnings, id: \.self) { warning in
-                        Text(warning).font(Theme.caption).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
-                    }
+        let passed = record.passedChecks, pending = record.pendingChecks, failed = record.failedChecks
+        SidebarSection("Checks") {
+            if record.hasChecks { CheckCounts(passed: passed, pending: pending, failed: failed) }
+            else { Text("No checks reported").font(Theme.caption).foregroundStyle(Theme.muted) }
+            if let error = model.error { Notice(message: error) }
+            if let list = model.checks {
+                ForEach(Array(list.checks.enumerated()), id: \.offset) { _, check in PullCheckRow(check: check) }
+                ForEach(list.warnings, id: \.self) { warning in
+                    Text(warning).font(Theme.caption).foregroundStyle(Theme.warn).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: "\(pr["headSha"].string ?? "") \(passed) \(pending) \(failed)") {
-            await model.load(repo: repo, number: number, headSha: pr["headSha"].nonEmpty)
+        .task(id: "\(record.headSha ?? "") \(passed) \(pending) \(failed)") {
+            await model.load(repo: repo, number: number, headSha: record.headSha)
         }
     }
 }

@@ -251,7 +251,7 @@ struct ProjectSettingsScreen: View {
         case .project:
             Section { field(.repo); field(.label) }.listRowBackground(Theme.row)
             ProjectGithubAccountSection(model: githubAccount)
-            checkSection(.enabled); checkSection(.printing)
+            checkSection(.enabled); checkSection(.printing); checkSection(.mail)
             Section { field(.localDir); field(.localLimit); field(.board) }.listRowBackground(Theme.row)
             Section { field(.setup); field(.php) } header: { Text("Setup") } footer: {
                 Text("This project's own prompt wording is kept on the server; saving here keeps it as it is.")

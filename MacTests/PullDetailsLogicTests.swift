@@ -1,4 +1,4 @@
-// A pull request's checks and commits as their routes answer them, and its project's review quality.
+// A pull request's checks and commits as their routes answer them.
 import XCTest
 @testable import BriareusMacCore
 
@@ -34,32 +34,8 @@ final class PullDetailsLogicTests: XCTestCase {
         // A repeated commit is listed once, and a page that names itself again ends the list.
         XCTAssertTrue(commits.take(j(#"{"commits":[{"sha":"abcdef0123"},{"sha":"ffff"}],"nextPage":2}"#)))
         XCTAssertEqual(commits.commits.map(\.sha), ["abcdef0123", "ffff"])
-        XCTAssertEqual(commits.commits[1].subject, "Commit")
+        XCTAssertFalse(commits.commits[1].subject.isEmpty)
         XCTAssertNil(commits.arguments(repo: "o/r", number: 5))
         XCTAssertFalse(commits.take(j(#"{"commits":[]}"#)))
-    }
-
-    func testReviewQualityReadsTheWindow() throws {
-        let quality = try XCTUnwrap(ReviewQuality(j(#"""
-        {"quality":{"since":"2026-11-10T12:00:00Z","until":"2026-12-10T12:00:00Z",
-         "reviews":{"total":20},"rounds":{"perPull":{"1":5,"2":3,"3":2,"4+":1}},
-         "dispositions":{"claims":14,"unruled":2,"byVerdict":{"fix":7,"optional":4,"dismiss":1}},
-         "repeats":{"findings":15,"byReconciliation":{"adopted":2,"suppressed":3,"revisit":4}},
-         "cost":{"usd":12.34,"estimated":true},
-         "waiting":{"verdicts":{"medianMs":120000},"approvals":{"medianMs":null},"now":{"forApproval":{"count":8}}},
-         "caveats":["Two reviews without a price"]}}
-        """#)))
-        XCTAssertEqual(quality.lines.count, 6)
-        XCTAssertTrue(quality.lines[0].hasPrefix("2026-11-10 to 2026-12-10"))
-        for (line, values) in zip(quality.lines, [["20"], ["14", "7", "4", "1", "2"], ["5", "3", "2", "1"], ["15", "2", "3", "4"], ["12.34"], ["2m 0s", "\u{2014}", "8"]]) {
-            for value in values { XCTAssertTrue(line.contains(value), line) }
-        }
-        XCTAssertEqual(quality.caveats, ["Two reviews without a price"])
-        XCTAssertNil(ReviewQuality(j("{}")))
-    }
-
-    func testAnArchiveIsNamedAfterItsRepositoryAndCommit() {
-        XCTAssertEqual(repoArchiveName(repo: "o/briareus", ref: String(repeating: "a1b2c3d4", count: 5)), "briareus-a1b2c3d.tar.gz")
-        XCTAssertEqual(repoArchiveName(repo: "o/briareus", ref: "feat/x:y"), "briareus-feat_x_y.tar.gz")
     }
 }

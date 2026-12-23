@@ -550,28 +550,28 @@ private struct IssueSidebar: View {
         let issue = model.issue
         var items: [AnyView] = []
         if let a = actions { items.append(a) }
-        items.append(AnyView(section("Assignees") {
+        items.append(AnyView(SidebarSection("Assignees") {
             if issue.assignees.isEmpty { Text("No one").font(Theme.caption).foregroundStyle(Theme.muted) }
             ForEach(issue.assignees, id: \.self) { Text($0).font(Theme.footnoteSemibold).foregroundStyle(Theme.ink).lineLimit(1) }
             if model.editable { editButton("Edit assignees ▾") { model.editAssignees() } }
         }))
-        items.append(AnyView(section("Labels") {
+        items.append(AnyView(SidebarSection("Labels") {
             if issue.labels.isEmpty { Text("None yet").font(Theme.caption).foregroundStyle(Theme.muted) }
             else { LabelChips(labels: issue.labels, background: Theme.canvas) }
             if model.editable { editButton("Edit labels…") { model.editLabels() } }
         }))
         if !model.detail.isNull {
             let type = model.detail["type"].string
-            items.append(AnyView(section("Type") {
+            items.append(AnyView(SidebarSection("Type") {
                 Text(type ?? "No type").font(type != nil ? Theme.footnote : Theme.caption).foregroundStyle(type != nil ? Theme.ink : Theme.muted).lineLimit(1)
             }))
             items.append(AnyView(projects))
         }
-        items.append(AnyView(section("Milestone") {
+        items.append(AnyView(SidebarSection("Milestone") {
             Text(issue.milestone ?? "No milestone").font(issue.milestone != nil ? Theme.footnote : Theme.caption)
                 .foregroundStyle(issue.milestone != nil ? Theme.ink : Theme.muted).fixedSize(horizontal: false, vertical: true)
         }))
-        items.append(AnyView(section("Relationships") {
+        items.append(AnyView(SidebarSection("Relationships") {
             if let parent = issue.parent {
                 Text("Parent issue").font(Theme.caption).foregroundStyle(Theme.muted)
                 let linked = !parent.isForeign(model.repo) || safeWebURL(parent.url)
@@ -582,7 +582,7 @@ private struct IssueSidebar: View {
         }))
         items.append(AnyView(development))
         if let at = issue.updatedAt {
-            items.append(AnyView(section("Updated") { Text(formatRelative(at)).font(Theme.footnote).foregroundStyle(Theme.ink) }))
+            items.append(AnyView(SidebarSection("Updated") { Text(formatRelative(at)).font(Theme.footnote).foregroundStyle(Theme.ink) }))
         }
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(items.enumerated()), id: \.offset) { i, item in
@@ -591,15 +591,6 @@ private struct IssueSidebar: View {
                 item
             }
         }
-    }
-
-    /// `.discussion-sidebar-item`: a small heading over its contents.
-    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(Theme.captionSemibold).foregroundStyle(Theme.muted).lineLimit(1).padding(.bottom, 8)
-            VStack(alignment: .leading, spacing: 4) { content() }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The edit button under the assignees or labels.
@@ -613,7 +604,7 @@ private struct IssueSidebar: View {
         guard !model.state.isClosed, start || close else { return nil }
         let issue = model.issue
         let answering = issueOpenPulls(issue) > 0
-        return AnyView(section(model.busy ? "Actions · starting…" : "Actions") {
+        return AnyView(SidebarSection(model.busy ? "Actions · starting…" : "Actions") {
             if start && issue.isEpic {
                 Text("An epic is worked by an orchestrator, one sub-issue at a time. It is not started from this app; start one of its sub-issues here.")
                     .font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
@@ -638,7 +629,7 @@ private struct IssueSidebar: View {
     /// Each Projects v2 board it is on, with its Status and the rest of its fields.
     private var projects: some View {
         let list = model.detail["projects"].items
-        return section("Projects") {
+        return SidebarSection("Projects") {
             VStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(list.enumerated()), id: \.offset) { _, p in IssueProjectCard(project: p) }
             }
@@ -656,7 +647,7 @@ private struct IssueSidebar: View {
     private var development: some View {
         let issue = model.issue
         let open = issueOpenPulls(issue)
-        return section("Development") {
+        return SidebarSection("Development") {
             if open > 0 {
                 Text(open == 1 ? "Successfully merging this pull request may close this issue." : "Successfully merging one of these pull requests may close this issue.")
                     .font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.bottom, 2)
