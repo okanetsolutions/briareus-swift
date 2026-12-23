@@ -1,7 +1,6 @@
 // What the Usage, Status and stats screens share: the width a pane's content is laid out at, text that works as a link
 // (the hand cursor of a clickable doc item), a popup menu at the pointer (TrackPopupMenu) and measured text widths.
 import AppKit
-import Combine
 import SwiftUI
 
 /// The pieces live under one name, so they cannot meet another area's own.

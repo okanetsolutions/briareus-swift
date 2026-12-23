@@ -60,7 +60,7 @@ final class Navigator: ObservableObject {
     func show(_ screen: Screen) {
         if stack.count == 1 && root == screen { narrowShowsDetail = true; return }
         if DetachedWindows.shared.bringForward(screen, from: self) { return }
-        guard mayLeave() else { return }
+        guard (root == screen && root.id == guarded) || mayLeave() else { return }
         panelSession = nil
         if !detached { BrowserDock.shared.detailChanged(to: screen) }
         stack = [screen]
