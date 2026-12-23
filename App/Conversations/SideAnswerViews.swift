@@ -23,8 +23,8 @@ struct SideAnswerRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if event.isError == true {
-                Label(event.text ?? "No answer", systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Theme.danger)
-                    .textSelection(.enabled)
+                Label { FindMarkedText(text: event.text ?? "No answer").textSelection(.enabled) } icon: { Image(systemName: "exclamationmark.triangle.fill") }
+                    .font(.callout).foregroundStyle(Theme.danger)
             } else { MarkdownText(event.text ?? "").equatable() }
             HStack(spacing: 6) {
                 Text(sideAnswerLine(event)).font(.caption2).foregroundStyle(.secondary)
