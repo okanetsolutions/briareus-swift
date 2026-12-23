@@ -306,7 +306,8 @@ final class ConversationModel: ObservableObject {
     /// Everything again, as the user asked. Only such a read, once it succeeds, lifts the block an uncertain write left:
     /// one begun before the write, or that failed, says nothing about it.
     func reload() async {
-        while loading { try? await Task.sleep(for: .milliseconds(50)) }
+        // A cancelled task no longer sleeps: it leaves rather than spin here while the read it waits for needs the thread.
+        while loading { do { try await Task.sleep(for: .milliseconds(50)) } catch { return } }
         guard await refresh(full: true) == nil else { return }
         uncertain = false; writeError = nil
     }
