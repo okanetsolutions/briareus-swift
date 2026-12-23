@@ -1,6 +1,7 @@
 // What a pull request's code review amounts to, at the top of its Code reviews tab (the iPhone's ReviewOutcomeSection):
 // the outcome and the rounds used, whether it is ready, stale or still to reach GitHub, why, and the security pass in full
-// (ReviewSecurityDetails). The approvals the change's risk asks for follow in ReviewApprovalsCard. The words and tones are ReviewOutcomeLogic's.
+// (ReviewSecurityDetails). The approvals the change's risk asks for follow in ReviewApprovalsCard. The words and tones are
+// ReviewOutcomeLogic's.
 import SwiftUI
 
 struct ReviewOutcomeCard: View {

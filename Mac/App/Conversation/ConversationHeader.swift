@@ -17,7 +17,7 @@ func conversationHeaderButtons(_ model: ConversationModel, store: Store, preview
                                 tip: "The session's shared browser") { BrowserDock.open(s) })
     }
     if SessionToolsModel.offered {
-        out.append(HeaderButton(glyph: "wrench.and.screwdriver", label: "Tools", tip: "Alarms, published files and the linked pull request") {
+        out.append(HeaderButton(glyph: "wrench.and.screwdriver", label: "Tools", tip: "A side question, alarms, published files and the linked pull request") {
             Navigator.shared.push(.sessionTools(session: s.raw))
         })
     }

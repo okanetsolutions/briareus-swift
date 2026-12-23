@@ -1,5 +1,6 @@
-// The state behind a conversation's Tools (SessionToolsScreen.swift): the alarms that wake its session later, a file
-// published from this Mac and the pull request attached by hand. Bodies and wording are Core's (SessionToolsLogic.swift).
+// The state behind a conversation's Tools (SessionToolsScreen.swift): a side question, the alarms that wake its session
+// later, a file published from this Mac and the pull request attached by hand. Bodies and wording are Core's
+// (SessionToolsLogic.swift).
 import AppKit
 import Combine
 
