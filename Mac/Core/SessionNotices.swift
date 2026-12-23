@@ -14,6 +14,11 @@ struct SessionNotices: Sendable {
 
     init() {}
 
+    /// There is a pinned conversation that can still change: closed, it takes no turns until it is reopened.
+    var follows: Bool { seen.values.contains { !$0.isClosed } }
+    /// A followed conversation as last seen.
+    func session(_ id: String) -> Session? { seen[id] }
+
     /// What changed since the last list; conversations no longer pinned or listed are forgotten.
     mutating func observe(_ sessions: [Session]) -> [SessionNotice] {
         let pinned = sessions.filter(\.isPinned)

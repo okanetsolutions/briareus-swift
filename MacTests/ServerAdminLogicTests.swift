@@ -49,6 +49,7 @@ final class ServerAdminLogicTests: XCTestCase {
         """#)))
         XCTAssertEqual(all.map(\.id), ["light.attic", "light.kitchen", "vacuum.robi"])
         XCTAssertEqual(all.last?.state, "unknown")
+        XCTAssertEqual(all.map(\.isKnown), [false, true, false])
         XCTAssertEqual(HomeAssistant.domains(all), ["light", "vacuum"])
         XCTAssertEqual(HomeAssistant.matching(all, domain: "light", query: "KIT").map(\.id), ["light.kitchen"])
         XCTAssertEqual(HomeAssistant.matching(all, domain: nil, query: " ").count, 3)
@@ -63,6 +64,26 @@ final class ServerAdminLogicTests: XCTestCase {
         XCTAssertEqual(actions.map(\.id), ["light.toggle", "light.turn_on", "weather.ask", "weather.get_forecasts"])
         XCTAssertEqual(actions.map(\.response), [.none, .none, .optional, .required])
         XCTAssertEqual(actions[1].fields, ["brightness"])
+    }
+
+    func testAnActionAsksForDataOnlyWhenItHasSome() throws {
+        func action(_ definition: String) -> HomeAction { HomeAction(domain: "weather", service: "ask", j(definition)) }
+        let none = action("{}"), optional = action(#"{"response":{"optional":true}}"#), required = action(#"{"response":{"optional":false}}"#)
+        XCTAssertEqual(none.arguments(data: ["a": 1], wantsResponse: true), ["domain": "weather", "service": "ask", "returnResponse": 0, "data": ["a": 1]])
+        XCTAssertEqual(optional.arguments(data: [:], wantsResponse: false)["returnResponse"], 0)
+        XCTAssertEqual(optional.arguments(data: [:], wantsResponse: true)["returnResponse"], 1)
+        XCTAssertEqual(required.arguments(data: [:], wantsResponse: false)["returnResponse"], 1)
+        XCTAssertEqual(HomeAction.matching([none], domain: "weather", query: "ASK").count, 1)
+        XCTAssertTrue(HomeAction.matching([none], domain: "light", query: "").isEmpty)
+        XCTAssertTrue(HomeAction.matching([none], domain: nil, query: "ask turn").isEmpty)
+    }
+
+    func testOnlyAListOfDevicesIsAReceipt() throws {
+        let plain = try XCTUnwrap(HomeAssistant.receipt(j(#"{"entities":[{"id":"light.attic","state":"on"}],"response":null}"#)))
+        XCTAssertEqual(plain.changed.map(\.state), ["on"])
+        XCTAssertNil(plain.response)
+        XCTAssertEqual(HomeAssistant.receipt(j(#"{"entities":[],"response":{"a":1}}"#))?.response.flatMap { JSON.parse($0) }, ["a": 1])
+        XCTAssertNil(HomeAssistant.receipt(j(#"{"ok":true}"#)))
     }
 
     func testOnlyAnObjectIsSentAsData() {

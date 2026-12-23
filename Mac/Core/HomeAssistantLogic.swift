@@ -19,6 +19,8 @@ struct HomeEntity: Equatable, Sendable, Identifiable {
     }
     /// "light" of `light.kitchen`.
     var domain: String { String(id.prefix { $0 != "." }) }
+    /// Home Assistant can tell its state now.
+    var isKnown: Bool { state != "unknown" && state != "unavailable" }
 }
 
 /// An action of a domain, such as `light.turn_on`.
@@ -40,6 +42,16 @@ struct HomeAction: Equatable, Sendable, Identifiable {
         description = j["description"].nonEmpty
         fields = j["fields"].keys
         response = !j["response"].isObject ? .none : j["response"]["optional"].is(true) ? .optional : .required
+    }
+    /// What `home_assistant_action` takes. Data of its own is asked for only from an action that has some: Home Assistant
+    /// refuses the request otherwise, as it does one that must answer with data and is not asked to.
+    func arguments(data: JSON, wantsResponse: Bool) -> JSON {
+        let asks = response == .required || response == .optional && wantsResponse
+        return ["domain": .string(domain), "service": .string(service), "returnResponse": asks ? 1 : 0, "data": data]
+    }
+    /// The actions a domain (nil is every one) and the words typed leave.
+    static func matching(_ actions: [HomeAction], domain: String?, query: String) -> [HomeAction] {
+        actions.filter { (domain == nil || $0.domain == domain) && HomeAssistant.contains(query, in: "\($0.name)\n\($0.id)") }
     }
     /// Every action the `home_assistant_services` answer lists, by domain; nil when it is not one.
     static func parse(_ answer: JSON) -> [HomeAction]? {
@@ -69,12 +81,12 @@ enum HomeAssistant {
     }
     /// The entities a domain (nil is every one) and the words typed leave.
     static func matching(_ entities: [HomeEntity], domain: String?, query: String) -> [HomeEntity] {
-        let words = query.lowercased().split(whereSeparator: \.isWhitespace)
-        return entities.filter { e in
-            guard domain == nil || e.domain == domain else { return false }
-            let text = "\(e.name)\n\(e.id)".lowercased()
-            return words.allSatisfy { text.contains($0) }
-        }
+        entities.filter { (domain == nil || $0.domain == domain) && contains(query, in: "\($0.name)\n\($0.id)") }
+    }
+    /// Every word typed is somewhere in the text, whatever its case.
+    static func contains(_ query: String, in text: String) -> Bool {
+        let text = text.lowercased()
+        return query.lowercased().split(whereSeparator: \.isWhitespace).allSatisfy { text.contains($0) }
     }
     static func domains(_ entities: [HomeEntity]) -> [String] { Set(entities.map(\.domain)).sorted() }
 
@@ -87,6 +99,12 @@ enum HomeAssistant {
     /// The data an action starts from: the entity picked, when there is one.
     static func draft(for entity: HomeEntity?) -> String {
         entity.map { (["entity_id": .string($0.id)] as JSON).serialized(pretty: true) } ?? "{}"
+    }
+
+    /// What an accepted action answered: the devices whose state changed while it ran, and its own data when it was asked
+    /// for. Nil when the answer is no receipt, so that the outcome is as unknown as a lost one's.
+    static func receipt(_ answer: JSON) -> (changed: [HomeEntity], response: String?)? {
+        entities(answer).map { ($0, answer["response"].isNull ? nil : answer["response"].serialized(pretty: true)) }
     }
 
     /// What the server's yes means: Home Assistant took it, not that a device moved.

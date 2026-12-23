@@ -44,9 +44,10 @@ enum LiveSessions {
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
+        SessionNotifier.shared.start()
         Task { @MainActor in
             Store.shared.restore(); InputMonitor.install()
-            Updater.shared.start()
+            Updater.shared.start(); SessionNotifier.shared.follow()
             // The app always opens filling the screen.
             if let window = NSApp.windows.first, let screen = window.screen ?? NSScreen.main {
                 window.setFrame(screen.visibleFrame, display: true)

@@ -53,6 +53,8 @@ enum Screen: Hashable, Identifiable {
     case sshMonitoring(serverID: Double?)
     case personalConnection(PersonalConnectionKind)
     case sharing
+    /// The user's own Home Assistant: its devices, the actions it offers and the events its automations listen for.
+    case smartHome
     /// Every registered SSH server in a folder per project, and the open SSH sessions.
     case sshServers
 
@@ -87,6 +89,7 @@ enum Screen: Hashable, Identifiable {
         case .sshMonitoring(let id): return "ssh-monitoring:\(id.map { String($0) } ?? "all")"
         case .personalConnection(let kind): return "personal:\(kind.rawValue)"
         case .sharing: return "sharing"
+        case .smartHome: return "smart-home"
         case .sshServers: return "ssh-servers"
         }
     }

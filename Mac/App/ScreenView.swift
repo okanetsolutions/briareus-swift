@@ -35,6 +35,7 @@ struct ScreenView: View {
         case .sshMonitoring(let id): SSHMonitoringScreen(serverID: id)
         case .personalConnection(let kind): PersonalConnectionScreen(kind: kind)
         case .sharing: SharingScreen()
+        case .smartHome: SmartHomeScreen()
         case .sshServers: SSHServersScreen()
         }
     }

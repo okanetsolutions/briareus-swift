@@ -13,6 +13,9 @@ struct ClientSettingsRows: View {
                         selected: selected == Screen.personalConnection(kind).id) { Navigator.shared.show(.personalConnection(kind)) }
             }
         }
+        if SmartHomeModel.offered {
+            ItemRow(label: "Smart home", sub: "Devices, actions and events", enabled: true, selected: selected == Screen.smartHome.id) { Navigator.shared.show(.smartHome) }
+        }
         if store.supports("shares") && store.supports("users") {
             ItemRow(label: "Sharing", sub: "Project and server access", enabled: true, selected: selected == Screen.sharing.id) { Navigator.shared.show(.sharing) }
         }

@@ -32,6 +32,12 @@ final class ProjectsModel: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     private var signOut: AnyCancellable?
     private var recountTask: Task<Void, Never>?
+    /// The pinned conversations followed for notifications, once the server's list has been read: the saved copy the app
+    /// opens on is old, and what changed since then is not news.
+    private(set) var notices = SessionNotices()
+    private var caughtUp = false
+    /// Told what changed, often nothing, each time the lists are counted with a pinned conversation among them.
+    var onNotices: ([SessionNotice]) -> Void = { _ in }
     /// Each project's saved conversations, parsed once: every save of them goes through here.
     let saved = SavedSessionLists(cache: Store.shared.cache)
 
@@ -72,6 +78,7 @@ final class ProjectsModel: ObservableObject {
         recountTask?.cancel(); recountTask = nil
         saved.reset()
         sessionsError = nil
+        notices = SessionNotices(); caughtUp = false
         projects = []; raw = .null; counts = [:]; busy = [:]; overview = SessionOverview([])
         loaded = false; error = nil; openProject = nil
     }
@@ -103,6 +110,9 @@ final class ProjectsModel: ObservableObject {
         if busy != self.busy { self.busy = busy }
         let overview = SessionOverview(all)
         if overview != self.overview { self.overview = overview }
+        guard caughtUp else { return }
+        let changed = notices.observe(all)
+        if notices.follows || !changed.isEmpty { onNotices(changed) }
     }
 
     /// projects_load: the saved list at once the first time, then `projects` and every project's conversations (for the
@@ -141,6 +151,7 @@ final class ProjectsModel: ObservableObject {
                 saved.save(items.filter { $0.repo == p.repo }, repo: p.repo)
             }
             if sessionsError != nil { sessionsError = nil }
+            caughtUp = true
             recount()
             return nil
         } catch {
@@ -184,12 +195,13 @@ final class SessionFeed: ObservableObject {
     }
     func stop() { task?.cancel(); task = nil; live = false }
 
-    /// Follows the stream, opened again after a drop with a backoff the link coming back cuts short; offline, it waits.
+    /// Follows the stream, opened again after a drop with a backoff the link coming back cuts short; offline, it waits, as
+    /// it does behind other apps unless a pinned conversation is followed for its notifications.
     private func follow() async {
         var failures = 0
         let link = Store.shared.link
         while !Task.isCancelled {
-            await untilActive()
+            await link.untilActive(checkEvery: 2_000_000_000) { Store.shared.active || ProjectsModel.shared.notices.follows }
             guard !Task.isCancelled else { return }
             guard let client = Store.shared.client else { try? await Task.sleep(nanoseconds: 2_000_000_000); continue }
             do {

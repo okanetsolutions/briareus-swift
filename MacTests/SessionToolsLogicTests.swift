@@ -89,9 +89,12 @@ final class SessionToolsLogicTests: XCTestCase {
 
     func testOnlyPinnedConversationsAreFollowed() {
         var notices = SessionNotices()
+        XCTAssertFalse(notices.follows)
         XCTAssertTrue(notices.observe([session("running")]).isEmpty)
+        XCTAssertTrue(notices.follows)
         XCTAssertEqual(notices.observe([session("idle")]).map(\.session.id), ["s1"])
         XCTAssertTrue(notices.observe([session("running", pinned: false)]).isEmpty)
+        XCTAssertFalse(notices.follows)
         // Pinned again, it starts over from where it stands.
         XCTAssertTrue(notices.observe([session("idle")]).isEmpty)
     }

@@ -109,7 +109,7 @@ final class SettingsModel: ObservableObject {
         switch screen {
         case .projectSettings, .providerSettings, .sshServerSettings, .forgeAccountSettings, .slackWorkspaceSettings,
              .mcpServerSettings, .envoyerAccountSettings: return true
-        case .githubAccountSettings, .mailSettings, .serverSettings, .templatesSettings, .personalConnection, .sharing, .sshMonitoring: return true
+        case .githubAccountSettings, .mailSettings, .serverSettings, .templatesSettings, .personalConnection, .sharing, .smartHome, .sshMonitoring: return true
         default: return false
         }
     }
