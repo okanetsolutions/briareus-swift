@@ -3,23 +3,6 @@
 import AppKit
 import SwiftUI
 
-// MARK: - The composer's own state
-
-/// What is typed, kept apart from the conversation so a keystroke does not lay the transcript out again.
-@MainActor
-final class ComposerState: ObservableObject {
-    @Published var text = ""
-    @Published var lines = 1
-    @Published var focused = false
-    @Published var focus = FocusRequest()
-    var trimmedEmpty: Bool { text.cTrimmed.isEmpty }
-    func focusNow() { focus.tick += 1 }
-}
-
-/// Text typed into a conversation that was left for a screen pushed over it, until it comes back.
-@MainActor
-enum ConversationDrafts { static var text: [String: String] = [:] }
-
 // MARK: - The model
 
 @MainActor
@@ -329,6 +312,8 @@ struct ConversationScreen: View {
     var sessionID: String
     var initial: JSON?
     @StateObject private var model: ConversationModel
+    /// Where the session's work is served, for the header's Preview.
+    @StateObject private var preview = SessionPreviewModel()
     @ObservedObject private var store = Store.shared
     @State private var atBottom = true
     @State private var stick = true
@@ -353,7 +338,7 @@ struct ConversationScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(title: model.session.displayTitle, subtitle: (model.live ? "● live · " : "") + conversationStatusLine(model.session), buttons: conversationHeaderButtons(model, store: store),
+            PaneHeader(title: model.session.displayTitle, subtitle: (model.live ? "● live · " : "") + conversationStatusLine(model.session), buttons: conversationHeaderButtons(model, store: store, preview: preview.link),
                        titleAction: store.supports("rename") ? { model.rename() } : nil)
             if model.finding { FindBar(model: model) }
             transcript
@@ -368,6 +353,8 @@ struct ConversationScreen: View {
         .onChange(of: model.expanded) { _, _ in model.findRefresh() }
         .task(id: store.active) { await model.run() }
         .task { await model.follow() }
+        // A turn that began or ended may have started or stopped serving it.
+        .task(id: model.session.status) { await preview.load(session: sessionID) }
         .onAppear {
             model.showPanel()
             stick = true

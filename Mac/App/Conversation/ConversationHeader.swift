@@ -1,17 +1,25 @@
-// The conversation header's buttons: the shared browser, the ⚡ Webhook, ✉ Mail wake, Resources, then stopping,
-// reopening, closing and deleting the session, each where the server and the token allow it.
+// The conversation header's buttons: the served preview, the shared browser, the session's tools, the ⚡ Webhook and
+// ✉ Mail wake, then stopping, reopening, closing and deleting the session, each where the server and the token allow it.
 import SwiftUI
 
 @MainActor
-func conversationHeaderButtons(_ model: ConversationModel, store: Store) -> [HeaderButton] {
+func conversationHeaderButtons(_ model: ConversationModel, store: Store, preview: String?) -> [HeaderButton] {
     let s = model.session
     let can = model.can
     let closed = s.isClosed
     var out: [HeaderButton] = []
+    if let preview {
+        out.append(HeaderButton(glyph: "play.rectangle", label: "Preview \u{2197}", tip: "Open what the session serves in your browser") { openWebURL(preview) })
+    }
     if store.supports("browser") {
         let browser = BrowserState.sessionOn(s.raw)
         out.append(HeaderButton(glyph: Glyph.symbol(0xE774), label: browser.on && browser.running ? "\u{1F310} Browser \u{25CF}" : "\u{1F310} Browser",
                                 tip: "The session's shared browser") { BrowserDock.open(s) })
+    }
+    if SessionToolsModel.offered {
+        out.append(HeaderButton(glyph: "wrench.and.screwdriver", label: "Tools", tip: "Alarms, published files and the linked pull request") {
+            Navigator.shared.push(.sessionTools(session: s.raw))
+        })
     }
     // An admin token's; the session record carries the settings, so the button says when deliveries are on.
     if store.supports("session_webhook") {

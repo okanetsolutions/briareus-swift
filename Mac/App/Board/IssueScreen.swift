@@ -615,7 +615,7 @@ private struct IssueSidebar: View {
         let answering = issueOpenPulls(issue) > 0
         return AnyView(section(model.busy ? "Actions · starting…" : "Actions") {
             if start && issue.isEpic {
-                Text("An epic is worked by an orchestrator, one sub-issue at a time. Start it from the web dashboard, where its models are picked, or start one of its sub-issues here.")
+                Text("An epic is worked by an orchestrator, one sub-issue at a time. It is not started from this app; start one of its sub-issues here.")
                     .font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             } else if start {
                 Button(model.busy ? "Starting…" : "Start a session on this issue") { model.start() }

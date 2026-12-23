@@ -1,6 +1,7 @@
 // A pull request's stored code reviews (the iPhone's CodeReviewsModel): the `code_reviews` list as read and saved with
-// the pull request, and the two writes a person makes on it, marking a review handled (or reopening it) and overruling a
-// finding's verdict with the reason. CodeReviewLogic words the bodies and folds each answer back into the list.
+// the pull request, and the writes a person makes on it: marking a review handled (or reopening it), overruling a finding's
+// verdict with the reason, ruling on a claim directly and approving. CodeReviewLogic words the bodies and folds each answer
+// back into the list; the decisions standing on the claims are read beside it.
 import Combine
 import Foundation
 
@@ -28,6 +29,11 @@ final class CodeReviewsModel: ObservableObject {
     @Published private(set) var approvalError: String?
     /// Why the last verdict save failed, shown in the editor.
     @Published private(set) var editError: String?
+    /// The verdicts standing on the pull request's claims, once read; nil when this server does not list them.
+    @Published private(set) var decisions: [CodeReviewDecision]?
+    /// The claim being ruled on, in its editor under it, and why its last read or save failed.
+    @Published private(set) var ruling: CodeReviewDecisionEdit?
+    @Published private(set) var decisionError: String?
     /// Each write's start and end. A `code_reviews` read that began before a write, or while one was under way, may
     /// predate it and would put back what it changed; the mark it began at tells (`take(_:readAt:)`).
     private(set) var writes = WriteMarks()
@@ -124,6 +130,43 @@ final class CodeReviewsModel: ObservableObject {
         })
     }
 
+    // MARK: Decisions
+
+    func canRule(on decision: CodeReviewDecision) -> Bool {
+        !decision.superseded && Store.shared.supports("update_code_review_decision")
+    }
+    func rule(on decision: CodeReviewDecision?) {
+        guard saving == nil else { return }
+        ruling = decision.map(CodeReviewDecisionEdit.init); decisionError = nil
+    }
+    /// What the ruling sends; nil while the review that holds the claim has not finished.
+    private func arguments(_ edit: CodeReviewDecisionEdit) -> JSON? {
+        edit.arguments(repo: repo, number: number, decisions: decisions ?? [], reviews: raw,
+                       governing: outcomeRaw["reviewOutcome"]["reviewId"].truncatedInt)
+    }
+    func canSave(_ edit: CodeReviewDecisionEdit) -> Bool { edit.canSave && arguments(edit) != nil }
+    /// Saves a ruling. The claim's finding may carry the new verdict too, so the reviews are read again with it.
+    func save(_ edit: CodeReviewDecisionEdit) {
+        guard saving == nil, edit.canSave, let args = arguments(edit) else { return }
+        ruling = edit
+        write("decision:\(edit.id)", "update_code_review_decision", args, failure: \.decisionError, fold: { $1 }, done: { [weak self] saved in
+            guard let self else { return }
+            if saved, ruling?.id == edit.id { ruling = nil }
+            Task { await self.loadDecisions(); if saved { await self.reread() } }
+        })
+    }
+    /// Reads the decisions; a failed read keeps those shown.
+    func loadDecisions() async {
+        guard Store.shared.supports("code_review_decisions") else { return }
+        let mark = writes.mark
+        switch await boardCall("code_review_decisions", ["repo": .string(repo), "pr": JSON(number)]) {
+        case .success(let answer):
+            guard writes.holds(mark), let parsed = CodeReviewDecision.parse(answer) else { return }
+            if parsed != decisions { decisions = parsed }
+        case .failure(let e): if e.kind != .cancelled && decisions == nil { decisionError = e.description }
+        }
+    }
+
     /// Records this person's approval of the head the requirement names; `done` says whether the server took it.
     func approve(note: String, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
         guard saving == nil, canApprove, let head = outcome?.approvals?.headSha else { return }
@@ -141,7 +184,7 @@ final class CodeReviewsModel: ObservableObject {
     /// `failure`. It counts as saving from the click, so a second click waits.
     private func write(_ key: String, _ call: String, _ args: JSON, failure: ReferenceWritableKeyPath<CodeReviewsModel, String?>,
                        fold: @escaping (JSON, JSON) -> JSON, done: @escaping @MainActor (Bool) -> Void = { _ in }) {
-        saving = key; saveError = nil; editError = nil; approvalError = nil
+        saving = key; saveError = nil; editError = nil; approvalError = nil; decisionError = nil
         writes.begin()
         Task {
             let sent = await send(call, args, failure: failure, fold: fold)

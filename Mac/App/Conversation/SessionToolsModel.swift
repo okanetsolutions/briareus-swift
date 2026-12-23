@@ -1,0 +1,127 @@
+// The state behind a conversation's Tools (SessionToolsScreen.swift): the alarms that wake its session later, a file
+// published from this Mac and the pull request attached by hand. Bodies and wording are Core's (SessionToolsLogic.swift).
+import AppKit
+import Combine
+
+@MainActor
+final class SessionToolsModel: ObservableObject {
+    let session: Session
+
+    @Published private(set) var alarms: [SessionAlarm]?
+    @Published private(set) var alarmsError: String?
+    @Published var draft = AlarmDraft(date: SessionToolsModel.nextHour)
+    /// An alarm being saved ("new") or cancelled (its id).
+    @Published private(set) var savingAlarm: String?
+    /// A save whose outcome is unknown: the list is read again before another is sent.
+    @Published private(set) var alarmsUncertain = false
+
+    /// Published from here since the screen opened, newest first.
+    @Published private(set) var published: [PublishedFile] = []
+    @Published private(set) var publishing: String?
+    @Published private(set) var publishError: String?
+
+    @Published var pull = ""
+    @Published private(set) var linking = false
+    @Published private(set) var linkMessage: (text: String, ok: Bool)?
+
+    init(session: Session) { self.session = session }
+
+    static var offered: Bool { ["session_alarms", "publish_file", "link_pr"].contains { Store.shared.supports($0) } }
+    var readsAlarms: Bool { Store.shared.supports("session_alarms") }
+    /// The server keeps alarms only for a session that is still open.
+    var addsAlarms: Bool { Store.shared.supports("create_session_alarm") && !session.isClosed }
+    var cancelsAlarms: Bool { Store.shared.supports("delete_session_alarm") }
+    var publishes: Bool { Store.shared.supports("publish_file") }
+    var links: Bool { Store.shared.supports("link_pr") }
+
+    private var arguments: JSON { ["sessionId": .string(session.id)] }
+    private static var nextHour: Date {
+        Calendar.current.nextDate(after: Date(), matching: DateComponents(minute: 0), matchingPolicy: .nextTime) ?? Date()
+    }
+
+    // MARK: Alarms
+
+    func loadAlarms() async {
+        guard readsAlarms else { return }
+        switch await boardCall("session_alarms", arguments) {
+        case .success(let answer):
+            alarms = SessionAlarm.parse(answer)
+            alarmsError = alarms == nil ? unexpectedResponse : nil
+            alarmsUncertain = false
+        case .failure(let e): if e.kind != .cancelled { alarmsError = e.description }
+        }
+    }
+    var canAddAlarm: Bool { savingAlarm == nil && !alarmsUncertain && draft.canSave() }
+    func addAlarm() {
+        guard canAddAlarm else { return }
+        writeAlarm("new", "create_session_alarm", draft.arguments(session: session.id)) { [weak self] in
+            self?.draft = AlarmDraft(date: Self.nextHour)
+        }
+    }
+    func cancel(_ alarm: SessionAlarm) {
+        guard savingAlarm == nil, Dialogs.confirm("Cancel this alarm?", "\u{201C}\(alarm.prompt)\u{201D} will no longer wake the session.",
+                                                  continueLabel: "Cancel alarm", destructive: true) else { return }
+        var args = arguments
+        args["alarmId"] = .string(alarm.id)
+        writeAlarm(alarm.id, "delete_session_alarm", args) {}
+    }
+    /// One write, then the list as the server has it. An outcome that is not known holds the next alarm until that read.
+    private func writeAlarm(_ key: String, _ call: String, _ args: JSON, done: @escaping @MainActor () -> Void) {
+        savingAlarm = key; alarmsError = nil
+        Task {
+            defer { savingAlarm = nil }
+            switch await boardCall(call, args) {
+            case .success:
+                done()
+                await loadAlarms()
+            case .failure(let e):
+                guard e.kind != .cancelled else { return }
+                alarmsUncertain = !e.isRefusal
+                alarmsError = e.isRefusal ? e.description : "\(e.description) The change may have been saved; read the alarms again before repeating it."
+            }
+        }
+    }
+
+    // MARK: Publishing
+
+    /// Asks for a file and publishes it; whoever holds the link downloads it, which the dialog says first.
+    func publishFile() {
+        guard publishing == nil else { return }
+        let panel = NSOpenPanel()
+        panel.title = "Publish a file"
+        panel.message = "Anyone with the link can download the file without signing in."
+        panel.prompt = "Publish"
+        panel.canChooseDirectories = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        publishing = url.lastPathComponent; publishError = nil
+        Task {
+            defer { publishing = nil }
+            let checked = await Task.detached(priority: .userInitiated) { checkAttachmentFiles([url]) }.value
+            guard let file = checked.files.first else { publishError = checked.error; return }
+            let read = await loadAttachmentFile(file)
+            guard let (name, bytes) = read.files.first else { publishError = read.error; return }
+            do { published.insert(try await Store.shared.publish(session: session.id, name: name, bytes: bytes), at: 0) }
+            catch { if !error.isCancellation { publishError = errorText(error) } }
+        }
+    }
+
+    // MARK: Pull request
+
+    var canLink: Bool { !linking && linkedPullReference(pull) != nil }
+    func link() {
+        guard canLink, let reference = linkedPullReference(pull) else { return }
+        linking = true; linkMessage = nil
+        var args = arguments
+        args["pr"] = .string(reference)
+        Task {
+            defer { linking = false }
+            switch await boardCall("link_pr", args) {
+            case .success:
+                pull = ""
+                linkMessage = ("The pull request is attached to this session.", true)
+                post(.sessionsChanged, session.repo.map { ["repo": $0] } ?? [:])
+            case .failure(let e): if e.kind != .cancelled { linkMessage = (e.description, false) }
+            }
+        }
+    }
+}

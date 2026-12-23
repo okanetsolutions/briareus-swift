@@ -183,7 +183,7 @@ private struct TranscriptEventView: View, Equatable {
                 }
             }
             .accessibilityElement(children: .combine).accessibilityLabel("You: \(event.text ?? "")")
-        case "text":
+        case "text", "btw_answer":
             VStack(alignment: .leading, spacing: 6) {
                 MarkdownText(event.text ?? "").equatable()
                 EventTimeText(event: event)

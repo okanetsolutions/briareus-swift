@@ -22,7 +22,10 @@ struct PullCodeReviewsTab: View {
             ForEach(model.reviews) { review in
                 CodeReviewCard(review: review, model: model, openSession: openSession)
             }
+            CodeReviewDecisionsCard(model: model)
         }
+        // A review that ended or a verdict saved may have settled a claim.
+        .task(id: model.reviews) { await model.loadDecisions() }
     }
 }
 

@@ -29,6 +29,7 @@ struct ScreenView: View {
         case .templatesSettings: TemplatesSettingsScreen()
         case .webhook(let session): WebhookScreen(session: session)
         case .mailWake(let session): MailWakeScreen(session: session)
+        case .sessionTools(let session): SessionToolsScreen(session: session)
         case .serverStats: ServerStatsScreen()
         case .ciStats: CIStatsScreen()
         case .sshMonitoring(let id): SSHMonitoringScreen(serverID: id)

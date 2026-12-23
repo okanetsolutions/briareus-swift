@@ -15,7 +15,7 @@ struct PullSidebar: View {
         let projects = model.issueProjects.entries.map { (id: "projects", view: AnyView(PullProjectsItem(entries: $0, account: account))) }
         var items: [(id: String, view: AnyView)] = []
         if !model.actions.isEmpty { items.append(("actions", AnyView(actions(row)))) }
-        if !model.pr.isNull { items.append(("checks", AnyView(checks))); items.append(("reviewers", AnyView(reviewers(row)))) }
+        if !model.pr.isNull { items.append(("checks", AnyView(PullChecksItem(repo: model.repo, number: model.number, pr: model.pr)))); items.append(("reviewers", AnyView(reviewers(row)))) }
         if let row {
             items.append(("assignees", AnyView(section("Assignees") {
                 if row.assignees.isEmpty { Text("No one").font(Theme.caption).foregroundStyle(Theme.muted) }
@@ -71,17 +71,6 @@ struct PullSidebar: View {
             }
             Text("Uses the provider and model configured for this project. These actions run paid agents and may write to GitHub.")
                 .font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-        }
-    }
-
-    /// The checks as counts only.
-    private var checks: some View {
-        let checks = model.pr["checks"]
-        return section("Checks") {
-            if checks["runs"].count == 0 { Text("No checks reported").font(Theme.caption).foregroundStyle(Theme.muted) }
-            else {
-                CheckCounts(passed: checks["passed"].int32 ?? 0, pending: checks["pending"].int32 ?? 0, failed: checks["failed"].int32 ?? 0)
-            }
         }
     }
 
