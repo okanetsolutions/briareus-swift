@@ -166,3 +166,11 @@ func repoFormatSize(_ bytes: Int) -> String {
     let mb = kb / 1024
     return mb < 10 ? String(format: "%.1f MB", mb) : String(format: "%.0f MB", mb)
 }
+
+/// The file a repository's archive is saved as, "briareus-a1b2c3d.tar.gz": a commit by its first characters, and nothing a
+/// file name cannot hold.
+func repoArchiveName(repo: String, ref: String) -> String {
+    let commit = ref.count == 40 && ref.allSatisfy(\.isHexDigit)
+    let name = "\(repo.split(separator: "/").last ?? "repository")-\(commit ? String(ref.prefix(7)) : ref)"
+    return String(name.map { "<>:\"/\\|?*".contains($0) || $0.isNewline ? "_" : $0 }) + ".tar.gz"
+}

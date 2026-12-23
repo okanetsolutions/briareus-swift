@@ -226,9 +226,7 @@ struct ProjectSettingsScreen: View {
                 model.scrollToken += 1
             }
             if let error = model.error { NoticeBox(message: error).padding(.bottom, 16) }
-            if model.tab == .project && state.id != 0 && state.row["localDir"].nonEmpty != nil && store.supports("project_update") {
-                LocalCheckoutUpdate(projectID: Double(state.id))
-            }
+            if model.tab == .project && state.id != 0 { ProjectJobRows(id: Double(state.id), hasCheckout: state.row["localDir"].nonEmpty != nil) }
             if let repo = state.githubRepo { ProjectGithubAccountSection(repo: repo, shown: model.tab == .project).id(repo) }
             tabContent
         }

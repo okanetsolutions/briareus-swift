@@ -2,6 +2,18 @@
 // its settings (ProjectSettingsScreen) when it has a local checkout: read every 30 seconds, every 2 while one runs.
 import SwiftUI
 
+/// The jobs the server runs over a project: its checkout's update, when it has one, and its database's backup.
+struct ProjectJobRows: View {
+    let id: Double
+    let hasCheckout: Bool
+    @ObservedObject private var store = Store.shared
+
+    var body: some View {
+        if hasCheckout && store.supports("project_update") { LocalCheckoutUpdate(projectID: id) }
+        if ProjectBackupModel.offered { ProjectBackupRow(projectID: id) }
+    }
+}
+
 /// How the project's local checkout last updated itself after a merge, and Update now.
 struct LocalCheckoutUpdate: View {
     var projectID: Double

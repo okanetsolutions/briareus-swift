@@ -101,6 +101,9 @@ final class ProjectFilesModel: ObservableObject {
         let gen = gen
         loading = true
         error = nil
+        // The tree as last read shows at once; its files are pinned to its own commit, so they open meanwhile.
+        let key = "repo-tree:\(repo):\(branch ?? "")"
+        if tree == nil { tree = Store.shared.cache.value(key).flatMap(RepoTree.init) }
         reading = Task { [weak self] in
             guard let self else { return }
             if self.branches.isEmpty, Store.shared.supports("branches"),
@@ -119,6 +122,8 @@ final class ProjectFilesModel: ObservableObject {
                 else if r.value != nil { self.error = "The server sent a tree this app cannot read." }
                 return
             }
+            Store.shared.cache.store(v, key)
+            if self.tree?.sha != tree.sha { self.files = [:] }
             self.tree = tree
             self.expanded = self.expanded.filter { tree.entries[$0]?.folder == true }
             // Tabs whose file this branch does not have close; the others read again.
@@ -370,6 +375,7 @@ struct ProjectFilesTab: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 SearchField("Filter files", text: $model.query) { if let first = model.matches.first { pick(first) } }
+                if let tree = model.tree { RepoArchiveButton(repo: model.repo, ref: tree.sha ?? tree.ref) }
                 Button { model.collapseAll() } label: { Image(systemName: "rectangle.compress.vertical").font(.system(size: 11)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Collapse all folders")
                     .disabled(model.expanded.isEmpty)

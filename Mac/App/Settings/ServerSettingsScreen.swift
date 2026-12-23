@@ -1,6 +1,6 @@
 // The server itself, for an Admin token: draining it for maintenance (no new turns start, and it says when nothing is left
-// running, so it can be restarted safely), its workspace clone slots (what holds each, cleaned or set up afresh when idle),
-// and the prompt templates its agents are briefed with.
+// running, so it can be restarted safely), what its CI runners cost (CIRatesCard.swift), its workspace clone slots (what
+// holds each, cleaned or set up afresh when idle), and the prompt templates its agents are briefed with.
 import SwiftUI
 
 @MainActor
@@ -78,7 +78,7 @@ struct ServerSettingsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(title: "Server", subtitle: "Maintenance and the workspace clone slots", buttons: [
+            PaneHeader(title: "Server", subtitle: "Maintenance, CI rates and the workspace clone slots", buttons: [
                 HeaderButton(glyph: Glyph.symbol(0xE72C), tip: "Read it again") { Task { await model.load() } },
             ])
             ScrollView {
@@ -86,6 +86,7 @@ struct ServerSettingsScreen: View {
                     if let e = model.error { NoticeBox(message: e).padding(.bottom, 12) }
                     if let n = model.notice { Text(n).font(Theme.footnote).foregroundStyle(Theme.muted).padding(.bottom, 12) }
                     if let m = model.maintenance { maintenance(m) }
+                    if CIRatesModel.offered { CIRatesCard() }
                     if store.supports("settings_workspaces") { workspaces }
                 }
                 .padding(.horizontal, Theme.paneMargin).padding(.vertical, 16)
