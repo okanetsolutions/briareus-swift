@@ -118,7 +118,7 @@ struct SmartHomeName: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name).font(Theme.footnoteSemibold).foregroundStyle(Theme.ink).lineLimit(1)
-            Text(id).font(Theme.monoCaption).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
+            Text(id).font(Theme.monoCaption2).foregroundStyle(Theme.muted).lineLimit(1).truncationMode(.middle)
         }
     }
 }
