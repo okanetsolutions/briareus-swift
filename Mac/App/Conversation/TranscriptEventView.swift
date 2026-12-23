@@ -83,11 +83,7 @@ struct TranscriptEventView: View, Equatable {
                 } else {
                     MarkdownView(source: event.text ?? "")
                 }
-                let cost = event.costUsd.map { String(format: "$%.4f", $0) }
-                let secs = event.durationMs.map { "\(Int(($0 / 1000).rounded()))s" }
-                if let line = [cost, secs].compactMap({ $0 }).joined(separator: " · ").nilIfEmpty {
-                    Text("side answer · \(line)").font(Theme.caption).foregroundStyle(Theme.muted)
-                }
+                Text(sideAnswerLine(event)).font(Theme.caption).foregroundStyle(Theme.muted)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -115,5 +111,3 @@ struct TranscriptEventView: View, Equatable {
 private struct Line: Shape {
     func path(in rect: CGRect) -> Path { var p = Path(); p.move(to: CGPoint(x: rect.minX, y: rect.minY)); p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY)); return p }
 }
-
-private extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }

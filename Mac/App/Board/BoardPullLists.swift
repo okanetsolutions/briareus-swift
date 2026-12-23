@@ -23,7 +23,7 @@ struct BoardReviewList: View {
     var body: some View {
         BoardPullRows(model: model, pulls: model.reviewPulls,
                       empty: model.reviewer == nil ? "Set your GitHub login to see the pull requests waiting on your review." : "Nothing is waiting on your review.")
-        if ReviewQualityModel.offered { ReviewQualityCard(repo: model.repo).padding(.vertical, 8) }
+        if ReviewQualityModel.offered { ReviewQualityCard(repo: model.repo, refreshes: model.refreshes).padding(.vertical, 8) }
     }
 }
 

@@ -40,14 +40,14 @@ struct DiffBox: View {
                 Spacer().frame(height: 6)
             }
         }
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.raise))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .background(RoundedRectangle(cornerRadius: BriareusRadius.lg).fill(Theme.raise))
+        .overlay(RoundedRectangle(cornerRadius: BriareusRadius.lg).strokeBorder(Theme.line, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: BriareusRadius.lg))
     }
 
     private var head: some View {
         HStack(spacing: 0) {
-            Image(systemName: Glyph.symbol(0xE8A5)).font(.system(size: 12)).foregroundStyle(Theme.muted).frame(width: 16).padding(.trailing, 6)
+            Image(systemName: Glyph.symbol(0xE8A5)).font(Theme.caption).foregroundStyle(Theme.muted).frame(width: 16).padding(.trailing, 6)
             VStack(alignment: .leading, spacing: 0) {
                 Text(file.filename).font(Theme.monoSmall).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 if let from = file.previousFilename {
@@ -60,7 +60,7 @@ struct DiffBox: View {
             Text(verbatim: "\u{2212}\(file.deletions ?? 0)").font(Theme.monoSmall).foregroundStyle(Theme.danger)
         }
         .padding(.horizontal, 12).frame(height: 40)
-        .background(UnevenRoundedRectangle(topLeadingRadius: 7, topTrailingRadius: 7).fill(Theme.accent.opacity(0.06)))
+        .background(UnevenRoundedRectangle(topLeadingRadius: BriareusRadius.lg - 1, topTrailingRadius: BriareusRadius.lg - 1).fill(Theme.accent.opacity(0.06)))
         .overlay(alignment: .bottom) { BoardRule() }
     }
 }

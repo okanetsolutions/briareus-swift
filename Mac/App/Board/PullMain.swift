@@ -46,8 +46,8 @@ struct CommentBox<Content: View>: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Theme.raise))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: BriareusRadius.lg).fill(Theme.raise))
+        .overlay(RoundedRectangle(cornerRadius: BriareusRadius.lg).strokeBorder(Theme.line, lineWidth: 1))
     }
 }
 
@@ -169,8 +169,8 @@ private struct ThreadBox: View {
             Spacer().frame(height: 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 6).fill(Theme.canvas))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: BriareusRadius.md).fill(Theme.canvas))
+        .overlay(RoundedRectangle(cornerRadius: BriareusRadius.md).strokeBorder(Theme.line, lineWidth: 1))
     }
 }
 

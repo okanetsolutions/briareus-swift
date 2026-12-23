@@ -183,7 +183,9 @@ private struct TranscriptEventView: View, Equatable {
                 }
             }
             .accessibilityElement(children: .combine).accessibilityLabel("You: \(event.text ?? "")")
-        case "text", "btw_answer":
+        case "btw": SideQuestionRow(text: event.text ?? "")
+        case "btw_answer": SideAnswerRow(event: event)
+        case "text":
             VStack(alignment: .leading, spacing: 6) {
                 MarkdownText(event.text ?? "").equatable()
                 EventTimeText(event: event)
@@ -221,7 +223,7 @@ private struct TranscriptEventView: View, Equatable {
 }
 
 /// A message's time: the clock today, else the day and the clock.
-private struct EventTimeText: View {
+struct EventTimeText: View {
     let event: Event
     var body: some View {
         if let when = event.time { Text(formatEventTime(when)).font(.caption2).foregroundStyle(.tertiary) }

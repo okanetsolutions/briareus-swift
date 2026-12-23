@@ -15,7 +15,7 @@ struct PullSidebar: View {
         let projects = model.issueProjects.entries.map { (id: "projects", view: AnyView(PullProjectsItem(entries: $0, account: account))) }
         var items: [(id: String, view: AnyView)] = []
         if !model.actions.isEmpty { items.append(("actions", AnyView(actions(row)))) }
-        if !model.pr.isNull { items.append(("checks", AnyView(PullChecksItem(repo: model.repo, number: model.number, record: model.record)))); items.append(("reviewers", AnyView(reviewers(row)))) }
+        if !model.pr.isNull { items.append(("checks", AnyView(PullChecksItem(repo: model.repo, number: model.number, record: model.record, refreshes: model.refreshes)))); items.append(("reviewers", AnyView(reviewers(row)))) }
         if let row {
             items.append(("assignees", AnyView(SidebarSection("Assignees") {
                 if row.assignees.isEmpty { Text("No one").font(Theme.caption).foregroundStyle(Theme.muted) }

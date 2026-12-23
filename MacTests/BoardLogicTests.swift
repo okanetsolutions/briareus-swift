@@ -333,17 +333,20 @@ extension BoardLogicTests {
         XCTAssertTrue(boardReviewTabLabel(count: 3).contains("3"))
     }
 
-    // MARK: - The code review button
+    // MARK: - The errands' buttons
 
     private func action(_ id: String) -> BoardAction { BoardAction.offered(catalog: .null, pull: nil, failedChecks: 1).first { $0.id == id }! }
 
-    func testTheReviewButtonFollowsTheReview() {
+    func testAnErrandsButtonFollowsItsStartAndTheReview() {
         let running = Session.parseList(j(#"[{"id":"a","status":"running","activity":"review","startedOnPr":7}]"#))!
         let runs = BoardPullRuns.byPull(running)[7]!
-        XCTAssertEqual(ReviewPill(action("review"), starting: false, runs: BoardPullRuns()), .offer)
-        XCTAssertEqual(ReviewPill(action("review"), starting: true, runs: BoardPullRuns()), .starting)
-        XCTAssertEqual(ReviewPill(action("review"), starting: false, runs: runs), .reviewing)
-        XCTAssertNil(ReviewPill(action("fix-checks"), starting: true, runs: runs))
+        XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: BoardPullRuns()), .offer)
+        XCTAssertEqual(ErrandPill(action("review"), starting: true, runs: BoardPullRuns()), .starting)
+        XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: runs), .reviewing)
+        // Only the review waits for the one that runs.
+        XCTAssertEqual(ErrandPill(action("fix-checks"), starting: false, runs: runs), .offer)
+        XCTAssertEqual(ErrandPill(action("fix-checks"), starting: true, runs: runs), .starting)
+        XCTAssertNil(ErrandPill.offer.label)
     }
 
     func testOnlyAnActiveReviewCountsAsReviewing() {

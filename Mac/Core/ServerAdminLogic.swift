@@ -19,7 +19,7 @@ struct CIRatesForm: Equatable, Sendable {
         }
     }
     let currency: String
-    var rows: [Row]
+    private(set) var rows: [Row]
     private let saved: [Row]
 
     /// `rates` is the `ci_rates` answer and `stats` the CI statistics naming the groups that ran; nil when it is not one.
@@ -36,6 +36,11 @@ struct CIRatesForm: Equatable, Sendable {
         rate == rate.rounded() && abs(rate) < 1e9 ? String(Int(rate)) : String(rate)
     }
 
+    func text(of group: String) -> String { rows.first { $0.group == group }?.text ?? "" }
+    /// Takes what was typed for a group; one that is not listed is left out.
+    mutating func type(_ text: String, for group: String) {
+        if let i = rows.firstIndex(where: { $0.group == group }) { rows[i].text = text }
+    }
     var isDirty: Bool { rows != saved }
     /// The first group whose text is not a rate.
     var invalidGroup: String? { rows.first { !$0.isValid }?.group }

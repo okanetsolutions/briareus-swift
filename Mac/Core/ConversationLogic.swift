@@ -76,6 +76,13 @@ func prepClosed(_ e: Event) -> Bool {
 /// A log line as the transcript shows it: a command with `$ ` before it.
 func logLineText(_ e: Event) -> String { e.kind == "cmd" ? "$ \(e.text ?? "")" : (e.text ?? "") }
 
+/// The line under what a side question (/btw) was answered: that it is a side answer, or that there is none, what it cost
+/// and how long it took.
+func sideAnswerLine(_ e: Event) -> String {
+    [e.isError == true ? "no side answer" : "side answer", e.costUsd.map { String(format: "$%.4f", $0) },
+     e.durationMs.map { "\(Int(($0 / 1000).rounded()))s" }].compactMap { $0 }.joined(separator: " \u{00B7} ")
+}
+
 /// What the transcript lays out: workspace preparation folded into one block per turn, each run of tool calls into another,
 /// and the visible events between them.
 enum TranscriptBlock: Equatable, Sendable {

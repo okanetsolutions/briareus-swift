@@ -34,6 +34,12 @@ final class ServerSettingsModel: ObservableObject {
         return failure
     }
 
+    /// Everything on the page again, the CI rates' card too.
+    func refresh() {
+        Task { _ = await load() }
+        if CIRatesModel.offered { Task { await CIRatesModel.kept().load() } }
+    }
+
     func setDraining(_ on: Bool) {
         guard Store.shared.supports("set_maintenance"), !busy else { return }
         if on {
@@ -79,7 +85,7 @@ struct ServerSettingsScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PaneHeader(title: "Server", subtitle: "Maintenance, CI rates and the workspace clone slots", buttons: [
-                HeaderButton(glyph: Glyph.symbol(0xE72C), tip: "Read it again") { Task { await model.load() } },
+                HeaderButton(glyph: Glyph.symbol(0xE72C), tip: "Read it again") { model.refresh() },
             ])
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -94,6 +100,7 @@ struct ServerSettingsScreen: View {
             }
         }
         .task { await poll(every: 5) { await model.load() } }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in model.refresh() }
     }
 
     private func maintenance(_ m: JSON) -> some View {

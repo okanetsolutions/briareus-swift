@@ -365,15 +365,13 @@ extension Session {
     var isReviewing: Bool { isActive && raw["activity"].string == "review" }
 }
 
-/// What a pull request row's code review button says: it offers the review, says it is being started, and while one runs
-/// opens the pull request instead of starting another.
-enum ReviewPill: Equatable, Sendable {
+/// What an errand's button on a pull request's row says: it offers the errand or says it is being started, and a code
+/// review's, while one runs, leads to that one instead of starting another.
+enum ErrandPill: Equatable, Sendable {
     case offer, starting, reviewing
 
-    /// Nil for any other errand, whose button says only that it is being started.
-    init?(_ action: BoardAction, starting: Bool, runs: BoardPullRuns) {
-        guard action.id == "review" else { return nil }
-        self = starting ? .starting : runs.reviewing ? .reviewing : .offer
+    init(_ action: BoardAction, starting: Bool, runs: BoardPullRuns) {
+        self = starting ? .starting : action.id == "review" && runs.reviewing ? .reviewing : .offer
     }
     /// The words in place of the errand's own label.
     var label: String? {

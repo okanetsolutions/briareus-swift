@@ -48,8 +48,9 @@ final class PullModel: ObservableObject {
     @Published var actions: [BoardAction] = []
     @Published private(set) var readingPull = false
     private var pullGen = 0
-    var dialogOpen = false
-    var shown = false
+    /// Goes up with Refresh, so what the page's items read on their own is read again too.
+    private(set) var refreshes = 0
+    var dialogOpen = false, shown = false
     /// The projects of the issues it closes, for the sidebar's Projects item (IssueProjects.swift).
     lazy var issueProjects = IssueProjectsReader(repo: repo, linked: { [weak self] in self?.linkedIssues() ?? [] },
                                                  changed: { [weak self] in self?.objectWillChange.send() })
@@ -233,9 +234,8 @@ final class PullModel: ObservableObject {
         if tab == .run, let browser { browser.reload(); return }
         // Refreshing is how an uncertain start is checked: its conversation is listed in the Sessions tab if it began.
         uncertain = false; writeError = nil; editError = nil; branchNote = nil
-        bodyRead = false
-        issueProjects.reset()
-        pullGen += 1; readingPull = false
+        bodyRead = false; issueProjects.reset()
+        pullGen += 1; readingPull = false; refreshes += 1
         Task { await load() }
         if files.started { files.refresh() }
     }

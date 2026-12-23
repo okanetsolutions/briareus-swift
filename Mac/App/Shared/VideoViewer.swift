@@ -1,6 +1,6 @@
 // A video a reply links to: a tile in the text that fetches nothing until it is clicked, then a window of its own playing
 // it in WebKit, which also plays the WebM recordings AVKit does not. A test run's recording on this server needs the
-// device's token, so that one is fetched and opened in the Mac's player (openWebURL).
+// device's token, so that one is fetched and opened in the Mac's player (openWebURL, ServerVideo).
 import SwiftUI
 import WebKit
 
@@ -26,7 +26,7 @@ struct MarkdownVideo: View {
     }
 
     private func play() {
-        if let server = Store.shared.client?.address.baseURL, url.hasPrefix(server) { openWebURL(url); return }
+        if ServerVideo.isHere(url) { openWebURL(url); return }
         MediaWindows.shared.open(url: url, title: name) { VideoViewer(url: url, close: $0) }
     }
 }
@@ -69,4 +69,28 @@ private struct VideoPage: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {}
     /// Closing the window ends the sound with it.
     static func dismantleNSView(_ view: WKWebView, coordinator: ()) { view.loadHTMLString("", baseURL: nil) }
+}
+
+/// A recording kept on this server.
+@MainActor
+enum ServerVideo {
+    /// Whether an address is a recording this server keeps, which only the device's token can read.
+    static func isHere(_ url: String) -> Bool {
+        Store.shared.client.map { url.hasPrefix($0.address.baseURL + "videos/") } ?? false
+    }
+    /// Downloads the video into the caches, then opens it with the default player; a folder of them opens in the browser.
+    static func open(_ url: String, client: APIClient) async {
+        let name = URL(string: url)?.lastPathComponent ?? "video.webm"
+        guard name.contains(".") else { if let u = URL(string: url) { NSWorkspace.shared.open(u) }; return }
+        do {
+            guard let data = try await client.serverFile(url, under: "videos/") else { return }
+            let dir = FileManager.default.temporaryDirectory.appendingPathComponent("briareus-videos", isDirectory: true)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let file = dir.appendingPathComponent(String(abs(url.hashValue)) + "-" + name)
+            try data.write(to: file)
+            NSWorkspace.shared.open(file)
+        } catch {
+            Dialogs.alert("The video could not be opened", errorText(error))
+        }
+    }
 }

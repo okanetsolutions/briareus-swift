@@ -339,6 +339,7 @@ struct ProjectFilesTab: View {
     /// The tree's share of the tab's width, 30% until the divider is dragged (and then as it was left).
     @AppStorage("filesTreeFraction") private var treeFraction = 0.3
     @State private var dragStart: CGFloat?
+    @FocusState private var searching: Bool
 
     var body: some View {
         GeometryReader { g in
@@ -380,7 +381,7 @@ struct ProjectFilesTab: View {
     private var projectPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                SearchField("Filter files", text: $model.query) { if let first = model.matches.first { pick(first) } }
+                SearchField("Filter files", text: $model.query, focused: $searching) { if let first = model.matches.first { pick(first) } }
                 if let tree = model.tree { RepoArchiveButton(repo: model.repo, ref: tree.sha ?? tree.ref) }
                 Button { model.collapseAll() } label: { Image(systemName: "rectangle.compress.vertical").font(.system(size: 11)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Collapse all folders")
@@ -487,7 +488,7 @@ struct ProjectFilesTab: View {
     }
 
     private func pick(_ path: String) {
-        model.query = ""
+        model.query = ""; searching = false
         model.open(path)
         model.reveal(path)
     }

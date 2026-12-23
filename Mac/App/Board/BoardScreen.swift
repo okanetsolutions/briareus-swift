@@ -50,6 +50,8 @@ final class BoardModel: ObservableObject {
     /// User refreshes and post-merge reads show in-list progress until every fresh read finishes.
     @Published private var refreshCount = 0
     var refreshing: Bool { refreshCount > 0 }
+    /// Goes up with Refresh, so what a list's cards read on their own is read again too.
+    @Published private(set) var refreshes = 0
     var dialogOpen = false
     /// The Board tab's own state (ProjectBoardTab.swift).
     lazy var projectBoard = ProjectBoardModel(repo: repo)
@@ -161,6 +163,7 @@ final class BoardModel: ObservableObject {
         case .files: files.refresh()
         default:
             guard !refreshing else { return }
+            refreshes += 1
             uncertain = false; writeError = nil
             issueStatus.reset()
             resetIssuePages()

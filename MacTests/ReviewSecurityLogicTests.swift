@@ -56,4 +56,19 @@ final class ReviewSecurityLogicTests: XCTestCase {
         XCTAssertEqual(SecurityPull.summary(pulls)?.components(separatedBy: " \u{00B7} ").count, 5)
         XCTAssertNil(SecurityPull.summary([pull("o/a", 9, nil, read: false)]))
     }
+
+    func testAPullRequestSaysWhatHoldsItBackOrWhyItHasNoResult() {
+        var pull = SecurityPull(repo: "o/a", number: 1, title: "")
+        let unread = pull.missing
+        pull.read = true
+        let unanswered = pull.missing
+        pull.error = "refused"
+        XCTAssertEqual(pull.missing, "refused")
+        XCTAssertEqual(Set([unread, unanswered, pull.missing].compactMap { $0 }).count, 3)
+        XCTAssertNil(pull.blocker)
+        // A note holds nothing back, so the reason after it is the one said.
+        pull.security = ReviewSecurity(j(#"{"result":"failed","reasons":[{"code":"late","effect":"note"},{"code":"open_claim","effect":"failed"}]}"#))
+        XCTAssertNil(pull.missing)
+        XCTAssertEqual(pull.blocker?.code, "open_claim")
+    }
 }

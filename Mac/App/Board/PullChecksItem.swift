@@ -1,6 +1,6 @@
 // The Checks item of a pull request's sidebar (PullSidebar): how many passed, failed or are running, as the pull request
 // carries them, then each check with how long it took, opening its page. The list is read on its own (`pull_checks`) and
-// again when the head or the counts change.
+// again when the head or the counts change, or the page is refreshed.
 import Combine
 import SwiftUI
 
@@ -29,6 +29,8 @@ struct PullChecksItem: View {
     let number: Int
     /// The pull request as read: its head and the counts of its checks.
     let record: PullRecord
+    /// The page's count of refreshes.
+    let refreshes: Int
     @StateObject private var model = PullChecksModel()
 
     var body: some View {
@@ -44,7 +46,7 @@ struct PullChecksItem: View {
                 }
             }
         }
-        .task(id: "\(record.headSha ?? "") \(passed) \(pending) \(failed)") {
+        .task(id: "\(record.headSha ?? "") \(passed) \(pending) \(failed) \(refreshes)") {
             await model.load(repo: repo, number: number, headSha: record.headSha)
         }
     }

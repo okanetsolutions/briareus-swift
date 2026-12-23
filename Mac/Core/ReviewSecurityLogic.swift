@@ -233,6 +233,10 @@ struct SecurityPull: Equatable, Sendable, Identifiable {
     var error: String?
     var id: String { "\(repo)#\(number)" }
     var rank: SecurityRank { SecurityRank(security) }
+    /// The first reason that holds its pass back.
+    var blocker: ReviewReason? { security?.reasons.first { !$0.isNote } }
+    /// Why there is no result to show; nil when there is one.
+    var missing: String? { security != nil ? nil : !read ? "Not read yet" : error ?? "No review outcome from this server." }
 
     /// How many pull requests one look reads, each a request of its own.
     static let limit = 100

@@ -614,7 +614,7 @@ func confirmDiscard(_ message: String) -> Bool {
 /// A form registers here whenever it holds unsaved changes, so another screen asks before replacing it.
 @MainActor
 func guardLeaving(_ canLeave: @escaping @MainActor () -> Bool) {
-    Navigator.shared.leaveGuard = { canLeave() }
+    Navigator.shared.guardLeaving(canLeave)
 }
 
 /// What a save answered without the row it should carry.

@@ -6,7 +6,8 @@ import Combine
 
 @MainActor
 final class SessionToolsModel: ObservableObject {
-    let session: Session
+    /// The session as it was opened, then as the server answers it once a pull request is attached.
+    @Published private(set) var session: Session
 
     @Published private(set) var alarms: [SessionAlarm]?
     @Published private(set) var alarmsError: String?
@@ -154,7 +155,8 @@ final class SessionToolsModel: ObservableObject {
         Task {
             defer { linking = false }
             switch await boardCall("link_pr", args) {
-            case .success:
+            case .success(let answer):
+                if let now = Session(answer["session"]), now.id == session.id { session = now }
                 pull = ""
                 linkMessage = ("The pull request is attached to this session.", true)
                 post(.sessionsChanged, session.repo.map { ["repo": $0] } ?? [:])

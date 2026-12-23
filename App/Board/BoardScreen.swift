@@ -56,28 +56,14 @@ struct BoardScreen: View {
         List {
             if let error { Section { ErrorNotice(message: error) }.listRowBackground(Theme.row) }
             BoardPullNotices(model: pullActions)
-            Picker("Show", selection: $tab) {
-                Text("PRs (\(pulls.count))").tag(Tab.pulls)
-                Text("Issues (\(issues.count))").tag(Tab.issues)
-                // Review List, the pull requests waiting on the user's review.
-                Text("Review List (\(review.count))").tag(Tab.review)
-            }
-            .pickerStyle(.segmented)
-            .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            BoardTabPicker(tab: $tab, pulls: pulls.count, issues: issues.count, review: review.count)
             if tab == .review {
                 ReviewLoginButton { loginRevision += 1 }.listRowBackground(Color.clear)
             } else {
                 if tab == .pulls { BoardPullSearchRow(text: $query).listRowBackground(Theme.row) }
                 if tab == .pulls ? listing.narrowed : filter.wrappedValue.isOn {
-                    HStack {
-                        Text(tab == .pulls ? listing.countLine : "Showing \(rows.filter { filter.wrappedValue.passes($0) }.count) of \(rows.count)")
-                            .font(.footnote).foregroundStyle(.secondary)
-                        Spacer()
-                        if filter.wrappedValue.isOn {
-                            Button("Clear filters") { filter.wrappedValue = BoardFilter(); filters.picked() }.font(.footnote).buttonStyle(.borderless)
-                        }
-                    }
-                    .listRowBackground(Color.clear)
+                    BoardNarrowedRow(line: tab == .pulls ? listing.countLine : "Showing \(rows.filter { filter.wrappedValue.passes($0) }.count) of \(rows.count)",
+                                     filter: filter) { filters.picked() }
                 }
             }
             if boardShowsLoading(loaded: loaded, refreshing: feed.boardRefreshing) {

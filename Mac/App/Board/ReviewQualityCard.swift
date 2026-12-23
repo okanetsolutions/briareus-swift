@@ -21,6 +21,8 @@ final class ReviewQualityModel: ObservableObject {
 
 struct ReviewQualityCard: View {
     let repo: String
+    /// The board's count of refreshes: each reads it again.
+    let refreshes: Int
     @StateObject private var model = ReviewQualityModel()
 
     var body: some View {
@@ -35,6 +37,6 @@ struct ReviewQualityCard: View {
             }
             .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
-        .task { await model.load(repo: repo) }
+        .task(id: refreshes) { await model.load(repo: repo) }
     }
 }

@@ -55,13 +55,9 @@ private struct SecurityPullRow: View {
                     Text(security.line).font(Theme.footnoteSemibold).foregroundStyle(Theme.color(security.tone))
                     if let findings = security.findingsLine { Text(findings).font(Theme.footnote).foregroundStyle(Theme.ink) }
                     if let risk = security.riskNote { Text(risk).font(Theme.caption).foregroundStyle(Theme.muted) }
-                    if let reason = security.reasons.first(where: { !$0.isNote }) {
-                        Text(reason.message).font(Theme.caption).foregroundStyle(Theme.color(reason.tone))
-                    }
-                } else {
-                    Text(!pull.read ? "Not read yet" : pull.error ?? "No review outcome from this server.")
-                        .font(Theme.caption).foregroundStyle(Theme.muted)
+                    if let reason = pull.blocker { Text(reason.message).font(Theme.caption).foregroundStyle(Theme.color(reason.tone)) }
                 }
+                if let missing = pull.missing { Text(missing).font(Theme.caption).foregroundStyle(Theme.muted) }
             }
             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
         }

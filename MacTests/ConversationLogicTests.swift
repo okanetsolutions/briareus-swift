@@ -262,6 +262,16 @@ final class ConversationLogicTests: XCTestCase {
         XCTAssertTrue(recentStarts(sessions, repo: "o/c").isEmpty)
     }
 
+    func testASideAnswerSaysWhatItCostAndWhetherThereIsOne() {
+        let parts = { (e: Event) in sideAnswerLine(e).components(separatedBy: " \u{00B7} ") }
+        let answered = parts(event(["seq": 1, "kind": "btw_answer", "text": "Yes", "costUsd": 0.0123, "durationMs": 4200]))
+        XCTAssertEqual(Array(answered.dropFirst()), ["$0.0123", "4s"])
+        // One that says neither still says what it is.
+        let bare = parts(event(["seq": 1, "kind": "btw_answer", "text": "Yes"]))
+        XCTAssertEqual(bare, Array(answered.prefix(1)))
+        XCTAssertNotEqual(parts(event(["seq": 1, "kind": "btw_answer", "isError": true])), bare)
+    }
+
     func testAMessageIsConfirmedOnlyByItsOwnSession() {
         XCTAssertTrue(confirmsWrite("message", session: "s1", ["session": ["id": "s1", "status": "running"]]))
         XCTAssertFalse(confirmsWrite("message", session: "s1", ["session": ["id": "s2", "status": "running"]]))

@@ -44,6 +44,8 @@ final class SmartHomeModel: ObservableObject {
     private var epoch = 0
     /// The epoch of the read on its way.
     private var reading: Int?
+    /// The actions are those of the Home Assistant connected now, as far as this visit knows; those shown stay meanwhile.
+    private var actionsRead = false
     /// The server's Retry-After, which Refresh waits for too.
     private var heldUntil = Date.distantPast
     private var signOut: AnyCancellable?
@@ -73,7 +75,7 @@ final class SmartHomeModel: ObservableObject {
 
     private func reset() {
         epoch += 1; heldUntil = .distantPast
-        tab = .devices; link = nil; entities = nil; actions = nil; error = nil
+        tab = .devices; link = nil; entities = nil; actions = nil; actionsRead = false; error = nil
         domain = nil; query = ""; openID = nil
         action = nil; actionData = "{}"; wantsResponse = false; eventType = ""; eventData = "{}"
         sending = false; uncertain = false; outcome = nil
@@ -81,11 +83,16 @@ final class SmartHomeModel: ObservableObject {
 
     // MARK: Reading
 
-    func follow() async { await poll(every: 10) { await self.load() } }
-    /// Everything again, the actions included, which are otherwise read once.
-    func refresh() { actions = nil; Task { await load() } }
+    /// Follows the devices while the page is on show. The actions are read once per visit: another Home Assistant may have
+    /// been connected since the last.
+    func follow() async {
+        actionsRead = false
+        await poll(every: 10) { await self.load() }
+    }
+    /// Everything again, the actions included.
+    func refresh() { actionsRead = false; Task { await load() } }
 
-    /// The connection, the devices and, the first time, the actions; one read at a time and none while a command runs.
+    /// The connection, the devices and, once per visit, the actions; one read at a time and none while a command runs.
     @discardableResult
     func load() async -> APIError? {
         guard Self.offered, !sending, reading != epoch, Date() >= heldUntil else { return nil }
@@ -104,11 +111,18 @@ final class SmartHomeModel: ObservableObject {
         guard let devices = read.value.flatMap(HomeAssistant.entities) else { return failed(read.error ?? APIError(.nonJSON)) }
         if entities != devices { entities = devices }
         uncertain = false
-        if actions == nil, Store.shared.supports("home_assistant_services") {
+        if !actionsRead, Store.shared.supports("home_assistant_services") {
+            // Marked before they are asked for, so a visit or a refresh that begins meanwhile has them read again.
+            actionsRead = true
             let services = await boardCall("home_assistant_services")
-            guard mine == epoch else { return nil }
-            guard let offered = services.value.flatMap(HomeAction.parse) else { return failed(services.error ?? APIError(.nonJSON)) }
-            actions = offered
+            guard mine == epoch else { actionsRead = false; return nil }
+            guard let offered = services.value.flatMap(HomeAction.parse) else {
+                actionsRead = false
+                return failed(services.error ?? APIError(.nonJSON))
+            }
+            if actions != offered { actions = offered }
+            // The form of an action this Home Assistant does not have goes.
+            if let action, !offered.contains(where: { $0.id == action.id }) { self.action = nil }
         }
         if error != nil { error = nil }
         return nil

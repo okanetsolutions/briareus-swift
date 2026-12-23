@@ -5,10 +5,12 @@ import SwiftUI
 
 @MainActor
 final class CIRatesModel: ObservableObject {
-    @Published var form: CIRatesForm?
+    @Published private(set) var form: CIRatesForm?
     @Published private(set) var error: String?
     @Published private(set) var saving = false
     private var stats: JSON = .null
+    /// A read that a save overtook may predate it.
+    private var writes = WriteMarks()
 
     /// Kept while the Server page is on the stack, so the rates being typed are still there on the way back to it.
     private static let keeper = ScreenKeeper<CIRatesModel>(.serverSettings)
@@ -19,9 +21,15 @@ final class CIRatesModel: ObservableObject {
     var dirty: Bool { form?.isDirty == true }
     var canSave: Bool { saves && !saving && form?.canSave == true }
 
+    func text(of group: String) -> String { form?.text(of: group) ?? "" }
+    func type(_ text: String, for group: String) { form?.type(text, for: group) }
+
     func load() async {
+        let mark = writes.mark
         if Store.shared.supports("ci_stats") { stats = await boardCall("ci_stats").value ?? stats }
-        switch await boardCall("ci_rates") {
+        let read = await boardCall("ci_rates")
+        guard writes.holds(mark) else { return }
+        switch read {
         case .success(let answer): take(answer)
         case .failure(let e): if e.kind != .cancelled { error = e.description }
         }
@@ -35,9 +43,12 @@ final class CIRatesModel: ObservableObject {
     func save() {
         guard canSave, let form else { return }
         saving = true; error = nil
+        writes.begin()
         Task {
             defer { saving = false }
-            switch await boardCall("set_ci_rates", form.arguments) {
+            let saved = await boardCall("set_ci_rates", form.arguments)
+            writes.end()
+            switch saved {
             case .success(let answer):
                 self.form = nil
                 // An answer without the rates is read again rather than trusted.
@@ -70,7 +81,8 @@ struct CIRatesCard: View {
                 ForEach(form.rows) { row in
                     HStack(spacing: 10) {
                         Text(row.group).font(Theme.footnote).foregroundStyle(row.isValid ? Theme.ink : Theme.danger).lineLimit(1).frame(width: 220, alignment: .leading)
-                        TextField("Unpriced", text: text(row.group)).dashField().frame(width: 120).disabled(!model.saves || model.saving)
+                        TextField("Unpriced", text: Binding(get: { model.text(of: row.group) }, set: { model.type($0, for: row.group) }))
+                            .dashField().frame(width: 120).disabled(!model.saves || model.saving)
                     }
                 }
                 if let group = form.invalidGroup { Notice(message: "The rate of \(group) has to be a number, 0 or more.") }
@@ -79,12 +91,5 @@ struct CIRatesCard: View {
                 }
             } else if model.error == nil { LoadingNote() }
         }
-    }
-
-    private func text(_ group: String) -> Binding<String> {
-        Binding(get: { model.form?.rows.first { $0.group == group }?.text ?? "" }, set: { typed in
-            guard let i = model.form?.rows.firstIndex(where: { $0.group == group }) else { return }
-            model.form?.rows[i].text = typed
-        })
     }
 }

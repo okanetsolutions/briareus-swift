@@ -60,7 +60,7 @@ The iPhone and iPad app opens on tabs, the Mac app's sidebar strip laid out for 
 - Settings → Accounts and access connects your own GitHub and Home Assistant, opens the admin Sharing form, and lists registered SSH hosts with current resources and rolling 24-hour history; monitoring credentials can be issued, rotated or revoked by admins, and missing samples remain gaps.
 - The board's pull requests are searched by number, title, author, branch or label, and a row says when Briareus is reviewing it.
 - A video linked in Markdown shows as a tile: the Mac plays it in a window of its own, the iPhone and iPad open its page in Safari.
-- Project settings can opt interactive sessions into printing through the server’s CUPS printers.
+- Project settings can opt interactive sessions into printing through the server’s CUPS printers and into their owner’s connected email accounts, which mail wake needs.
 
 **Usage and Settings**
 

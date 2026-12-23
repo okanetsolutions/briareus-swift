@@ -9,12 +9,14 @@ final class ServerAdminLogicTests: XCTestCase {
         XCTAssertEqual(form.rows.map(\.group), ["linux", "mac", "old"])
         XCTAssertEqual(form.rows.map(\.text), ["0.25", "", "0"])
         XCTAssertFalse(form.canSave)
-        form.rows[1].text = " 1,5 "
-        form.rows[0].text = ""
+        form.type(" 1,5 ", for: "mac")
+        form.type("", for: "linux")
+        form.type("9", for: "windows")
+        XCTAssertEqual(form.text(of: "mac"), " 1,5 "); XCTAssertEqual(form.text(of: "windows"), "")
         XCTAssertTrue(form.canSave)
         XCTAssertEqual(form.arguments, ["currency": "EUR", "groups": ["mac": 1.5, "old": 0]])
         for bad in ["x", "-1", "inf"] {
-            form.rows[1].text = bad
+            form.type(bad, for: "mac")
             XCTAssertEqual(form.invalidGroup, "mac", bad)
             XCTAssertFalse(form.canSave)
         }
