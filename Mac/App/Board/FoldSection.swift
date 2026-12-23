@@ -7,7 +7,8 @@ struct FoldSection<Heading: View, Content: View>: View {
     /// What the line is called aloud.
     let name: String
     @ViewBuilder let heading: Heading
-    @ViewBuilder let content: Content
+    /// Built only while open.
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -20,7 +21,7 @@ struct FoldSection<Heading: View, Content: View>: View {
             }
             .buttonStyle(.plain).handCursor()
             .accessibilityLabel("\(name), \(open ? "collapse" : "expand")")
-            if open { VStack(alignment: .leading, spacing: 6) { content }.padding(.leading, 22) }
+            if open { VStack(alignment: .leading, spacing: 6) { content() }.padding(.leading, 22) }
         }
     }
 }

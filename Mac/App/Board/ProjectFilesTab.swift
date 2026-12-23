@@ -80,7 +80,10 @@ final class ProjectFilesModel: ObservableObject {
     /// Reads the tree once, and the branches for the picker.
     func load() {
         if treeRead || reading != nil { return }
+        // A file still on its way when the first read failed: its answer is dropped by this one, so it is asked for again.
+        files = files.filter { if case .loading = $0.value { return false } else { return true } }
         read()
+        if let active { readFile(active) }
     }
     func refresh() {
         files = [:]

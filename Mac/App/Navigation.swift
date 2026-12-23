@@ -38,7 +38,9 @@ final class Navigator: ObservableObject {
     var isNarrow = false
 
     /// A form with unsaved changes registers here; it answers whether another screen may replace it (asking first).
-    var leaveGuard: (() -> Bool)?
+    var leaveGuard: (() -> Bool)? { didSet { guarded = leaveGuard == nil ? nil : top.id } }
+    /// The page that registered it: going back to that one leaves nothing.
+    private var guarded: String?
 
     var root: Screen { stack.first ?? .placeholder }
     var top: Screen { stack.last ?? .placeholder }
@@ -84,7 +86,7 @@ final class Navigator: ObservableObject {
     }
     /// Back to the page at the bottom of the stack.
     func popToRoot() {
-        guard stack.count > 1, mayLeave() else { narrowShowsDetail = true; return }
+        guard stack.count > 1, root.id == guarded || mayLeave() else { narrowShowsDetail = true; return }
         if top.id.hasPrefix("conversation:") { panelSession = nil }
         stack = [root]
     }
@@ -96,7 +98,7 @@ final class Navigator: ObservableObject {
     func pop() {
         if stack.count > 1 {
             // A pushed form with unsaved changes (⚡ Webhook, ✉ Mail wake) asks first.
-            guard mayLeave() else { return }
+            guard top.id != guarded || mayLeave() else { return }
             if top.id.hasPrefix("conversation:") { panelSession = nil }
             stack.removeLast()
         } else { narrowShowsDetail = false }

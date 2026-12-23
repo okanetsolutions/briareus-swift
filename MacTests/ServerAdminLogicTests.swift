@@ -31,11 +31,12 @@ final class ServerAdminLogicTests: XCTestCase {
     }
 
     func testARunningJobSaysNothingOfTheOneBefore() throws {
-        for state in ["running", "waiting"] {
-            let now = try XCTUnwrap(ProjectRunStatus(JSON.parse(#"{"state":"\#(state)","startedAt":9,"error":"access denied","reason":"skipped","finishedAt":2800000}"#) ?? .null))
-            XCTAssertTrue(now.isRunning)
-            XCTAssertEqual(now.line(), state)
-        }
+        let now = try XCTUnwrap(ProjectRunStatus(j(#"{"state":"running","startedAt":9,"error":"access denied","reason":"skipped","finishedAt":2800000}"#)))
+        XCTAssertEqual(now.line(), "running")
+        // One that waits says what for, since only the reader can close it.
+        let waiting = try XCTUnwrap(ProjectRunStatus(j(#"{"state":"waiting","startedAt":9,"finishedAt":null,"reason":"a session is open"}"#)))
+        XCTAssertTrue(waiting.isRunning)
+        XCTAssertTrue(waiting.line().contains("a session is open"))
     }
 
     func testAnUpdateNamesItsBranchAndTheCommitsItMovedBetween() throws {

@@ -88,15 +88,14 @@ struct ProjectRunStatus: Equatable, Sendable {
         output = j["output"].nonEmpty
         var details = [j["branch"].nonEmpty].compactMap { $0 }
         if let from = j["from"].nonEmpty, let to = j["to"].nonEmpty, from != to { details.append("\(from.prefix(7)) \u{2192} \(to.prefix(7))") }
-        // While it runs the server still sends how the one before ended.
-        if !Self.isRunning(state) {
+        // While a backup runs the server still sends how the one before ended; one that waits says what it waits for.
+        if state != "running" {
             if let reason = j["error"].nonEmpty ?? j["reason"].nonEmpty { details.append(reason) }
             finishedAt = j["finishedAt"].number.map { Date(timeIntervalSince1970: $0 / 1000) } ?? j["finishedAt"].string.flatMap(attentionDate)
         } else { finishedAt = nil }
         self.details = details
     }
-    private static func isRunning(_ state: String) -> Bool { state == "running" || state == "waiting" }
-    var isRunning: Bool { Self.isRunning(state) }
+    var isRunning: Bool { state == "running" || state == "waiting" }
     var failed: Bool { state == "failed" }
     /// "failed · mysqldump: access denied · 2h ago", "updated · main · 1a2b3c4 → 5d6e7f8 · 5m ago".
     func line(now: Date = Date()) -> String {

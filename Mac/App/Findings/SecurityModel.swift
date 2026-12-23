@@ -21,7 +21,7 @@ final class SecurityModel: ObservableObject {
     private var fresh = false
 
     /// Kept while Security is on the stack, so a pull request opened from it does not start the look over.
-    private static let keeper = FDKit.Keeper<SecurityModel>(.security)
+    private static let keeper = ScreenKeeper<SecurityModel>(.security)
     static func kept() -> SecurityModel { keeper.obtain(SecurityModel.init) { _ in } }
 
     static var offered: Bool { ["projects", "pulls", "code_review_rounds"].allSatisfy(Store.shared.supports) }

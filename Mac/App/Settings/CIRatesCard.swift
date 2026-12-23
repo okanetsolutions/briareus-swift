@@ -10,6 +10,10 @@ final class CIRatesModel: ObservableObject {
     @Published private(set) var saving = false
     private var stats: JSON = .null
 
+    /// Kept while the Server page is on the stack, so the rates being typed are still there on the way back to it.
+    private static let keeper = ScreenKeeper<CIRatesModel>(.serverSettings)
+    static func kept() -> CIRatesModel { keeper.obtain(CIRatesModel.init) { _ in } }
+
     static var offered: Bool { Store.shared.isAdmin && Store.shared.supports("ci_rates") }
     var saves: Bool { Store.shared.supports("set_ci_rates") }
     var dirty: Bool { form?.isDirty == true }
@@ -45,13 +49,13 @@ final class CIRatesModel: ObservableObject {
 }
 
 struct CIRatesCard: View {
-    @StateObject private var model = CIRatesModel()
+    @StateObject private var model = CIRatesModel.kept()
 
     var body: some View {
         Card(padding: 14) { rates }
             .padding(.bottom, 20)
             .task { await model.load() }
-            .onChange(of: model.dirty) { _, dirty in
+            .onChange(of: model.dirty, initial: true) { _, dirty in
                 if dirty { guardLeaving { !model.dirty || confirmDiscard("Discard the unsaved CI rates?") } }
             }
     }
