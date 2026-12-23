@@ -1,6 +1,6 @@
-// What the Mac's session tools send and read: the alarms that wake a session later (`/sessions/{id}/alarms`), a file
-// published from this computer (`POST /sessions/{id}/files`), the pull request attached by hand (`link-pr`) and where its
-// preview is served (`GET /sessions/{id}/preview`). No UI here.
+// What the Mac's session tools send and read: the alarms that wake a session later (`/sessions/{id}/alarms`), the answer to
+// a side question (`POST /sessions/{id}/btw`), a file published from this computer (`POST /sessions/{id}/files`), the pull
+// request attached by hand (`link-pr`) and where its preview is served (`GET /sessions/{id}/preview`). No UI here.
 import Foundation
 
 // MARK: - Alarms
@@ -80,6 +80,21 @@ struct AlarmDraft: Equatable, Sendable {
         }
         return ["sessionId": .string(id), "prompt": .string(prompt.cTrimmed), "schedule": schedule]
     }
+}
+
+// MARK: - Side questions
+
+/// The answer to a side question (/btw), which also lands in the transcript.
+struct SideAnswer: Equatable, Sendable {
+    var text: String
+    /// It could not be answered, and `text` says why.
+    var failed: Bool
+    init?(_ j: JSON) {
+        guard j["id"].nonEmpty != nil, let text = j["text"].string else { return nil }
+        self.text = text; failed = j["isError"].is(true)
+    }
+    /// The server waits for the answer, up to about five minutes.
+    static let timeout: TimeInterval = 330
 }
 
 // MARK: - Published files

@@ -57,6 +57,7 @@ private struct CodeReviewCard: View {
             if let summary = review.summary {
                 MarkdownView(source: visibleMarkdown(summary), size: .footnote).padding(.top, 10)
             }
+            if let security = review.security { ReviewSecuritySection(security: security).padding(.top, 10) }
             if !review.findings.isEmpty {
                 BoardRule().padding(.vertical, 10)
                 CodeReviewFindingList(review: review, model: model)

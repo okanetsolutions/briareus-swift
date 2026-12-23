@@ -216,6 +216,8 @@ struct APIRoute: Sendable {
         .init(name: "pull_review_comments", method: "GET", path: "pulls/{pr}/review-comments"),
         // The code reviews Briareus sessions ran on it, newest first, each with its findings and their verdicts (CodeReviewLogic.swift).
         .init(name: "code_reviews", method: "GET", path: "pulls/{pr}/code-reviews"),
+        // Its rounds and outcome alone, which the Security screen reads for each open pull request (ReviewSecurityLogic.swift).
+        .init(name: "code_review_rounds", method: "GET", path: "pulls/{pr}/code-review-rounds"),
         // A person marks a stored review handled or reopens it (`handlingStatus`), or overrules a finding's `shouldFix` with
         // its `comments` (CodeReviewLogic.swift).
         .init(name: "update_code_review", method: "PATCH", path: "pulls/{pr}/code-reviews/{reviewId}"),
@@ -289,8 +291,9 @@ struct APIRoute: Sendable {
         // A session's mail wake rules, for an admin token: which new mail in a connected mailbox wakes it, and its caps.
         .init(name: "session_mail_wake", method: "GET", path: "sessions/{sessionId}/mail-wake"),
         .init(name: "set_session_mail_wake", method: "PUT", path: "sessions/{sessionId}/mail-wake"),
-        // What the session's tools reach (SessionToolsLogic.swift): the alarms that wake it later, a file published for
+        // What the session's tools reach (SessionToolsLogic.swift): a side question the agent never sees, the alarms that wake it later, a file published for
         // download (raw bytes, up to 500 MiB) and where its preview is served.
+        .init(name: "side_question", method: "POST", path: "sessions/{sessionId}/btw"),
         .init(name: "session_alarms", method: "GET", path: "sessions/{sessionId}/alarms"),
         .init(name: "create_session_alarm", method: "POST", path: "sessions/{sessionId}/alarms"),
         .init(name: "delete_session_alarm", method: "DELETE", path: "sessions/{sessionId}/alarms/{alarmId}"),

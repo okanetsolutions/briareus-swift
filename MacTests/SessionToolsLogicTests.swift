@@ -67,6 +67,12 @@ final class SessionToolsLogicTests: XCTestCase {
         XCTAssertEqual(rec.body.flatMap { JSON.parse($0) }, ["domain": "x"])
     }
 
+    func testASideAnswerSaysWhetherItFailed() {
+        XCTAssertEqual(SideAnswer(j(#"{"id":"b1","text":"Yes","isError":false}"#))?.failed, false)
+        XCTAssertEqual(SideAnswer(j(#"{"id":"b1","text":"No","isError":true}"#))?.failed, true)
+        XCTAssertNil(SideAnswer(j(#"{"session":{}}"#)))
+    }
+
     // MARK: - Notices
 
     private func session(_ status: String, awaiting: Bool = false, ended: String? = nil, pinned: Bool = true) -> Session {

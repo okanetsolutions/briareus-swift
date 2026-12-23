@@ -20,13 +20,20 @@ final class SessionToolsModel: ObservableObject {
     @Published private(set) var publishing: String?
     @Published private(set) var publishError: String?
 
+    @Published var question = ""
+    @Published private(set) var asking = false
+    @Published private(set) var answer: SideAnswer?
+    @Published private(set) var askError: String?
+
     @Published var pull = ""
     @Published private(set) var linking = false
     @Published private(set) var linkMessage: (text: String, ok: Bool)?
 
     init(session: Session) { self.session = session }
 
-    static var offered: Bool { ["session_alarms", "publish_file", "link_pr"].contains { Store.shared.supports($0) } }
+    static var offered: Bool { ["side_question", "session_alarms", "publish_file", "link_pr"].contains { Store.shared.supports($0) } }
+    /// A closed session answers nothing.
+    var asks: Bool { Store.shared.supports("side_question") && !session.isClosed }
     var readsAlarms: Bool { Store.shared.supports("session_alarms") }
     /// The server keeps alarms only for a session that is still open.
     var addsAlarms: Bool { Store.shared.supports("create_session_alarm") && !session.isClosed }
@@ -37,6 +44,28 @@ final class SessionToolsModel: ObservableObject {
     private var arguments: JSON { ["sessionId": .string(session.id)] }
     private static var nextHour: Date {
         Calendar.current.nextDate(after: Date(), matching: DateComponents(minute: 0), matchingPolicy: .nextTime) ?? Date()
+    }
+
+    // MARK: Side question
+
+    var canAsk: Bool { !asking && !question.cTrimmed.isEmpty }
+    /// Waits for the answer. Both halves are in the transcript too, so one lost on the way is read there, not asked again.
+    func ask() {
+        guard canAsk else { return }
+        asking = true; answer = nil; askError = nil
+        var args = arguments
+        args["text"] = .string(question.cTrimmed)
+        Task {
+            defer { asking = false }
+            switch await boardCall("side_question", args, timeout: SideAnswer.timeout) {
+            case .success(let said):
+                answer = SideAnswer(said)
+                if answer == nil { askError = APIError(.nonJSON).description } else { question = "" }
+            case .failure(let e):
+                guard e.kind != .cancelled else { return }
+                askError = e.isRefusal ? e.description : "\(e.description) The answer may still reach the conversation; look there before asking again."
+            }
+        }
     }
 
     // MARK: Alarms

@@ -38,7 +38,8 @@ View (`App/**`, `Mac/App/**`) -> Model (`@MainActor ObservableObject`, `*Model.s
 | SSH, SFTP, DB, terminal | n/a | `Remote/` | `SFTP*.swift`, `SQL.swift`, `VT.swift`, `TerminalInput.swift` |
 | Files tab | n/a | `Board/ProjectFilesTab.swift`, `Board/FilesNavigator.swift` | `RepoFiles.swift`, `RepoIndex.swift`, `CodeSymbols.swift`, `CodeHighlight.swift` |
 | A pull request's checks, commits and finding decisions, review quality | n/a | `Board/PullChecksItem.swift`, `PullCommitsList.swift`, `CodeReviewDecisionsCard.swift`, `ReviewQualityCard.swift` | `PullDetailsLogic.swift`, `CodeReviewDecisions.swift`, `ReviewQualityLogic.swift` |
-| A session's Tools (alarms, published files, linked pull request) | n/a | `Conversation/SessionToolsScreen.swift` | `SessionToolsLogic.swift` |
+| Security passes: one in full, and every open pull request's | the result and its reasons in `Board/ReviewOutcomeSection.swift` | `Board/ReviewSecurityDetails.swift`, `Findings/SecurityScreen.swift` | `ReviewSecurityLogic.swift` |
+| A session's Tools (side question, alarms, published files, linked pull request) | n/a | `Conversation/SessionToolsScreen.swift` | `SessionToolsLogic.swift` |
 | Notifications of pinned conversations | n/a | `Shared/SessionNotifier.swift`, fed by `ProjectsModel` | `SessionNotices.swift` |
 | Smart home | n/a | `SmartHome/` | `HomeAssistantLogic.swift` |
 | CI rates, project backup, Envoyer deployment | n/a | `Settings/CIRatesCard.swift`, `Settings/ProjectBackupRow.swift`, `Board/EnvoyerDeploymentRow.swift` | `ServerAdminLogic.swift`, `EnvoyerLogic.swift` |

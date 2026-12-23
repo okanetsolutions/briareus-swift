@@ -1,5 +1,6 @@
-// A conversation's Tools, pushed over it from its header: the alarms that wake the session later, a file published from this
-// Mac for whoever holds its link, and the pull request attached to the session by hand (SessionToolsModel.swift).
+// A conversation's Tools, pushed over it from its header: a side question the agent never sees, the alarms that wake
+// the session later, a file published from this Mac for whoever holds its link, and the pull request attached to the
+// session by hand (SessionToolsModel.swift).
 import SwiftUI
 
 struct SessionToolsScreen: View {
@@ -10,6 +11,7 @@ struct SessionToolsScreen: View {
     var body: some View {
         SettingsPage(header: PaneHeader(title: "Tools", subtitle: model.session.displayTitle), unavailable: nil, scrollToken: 0) {
             VStack(alignment: .leading, spacing: 14) {
+                if model.asks { SideQuestionCard(model: model) }
                 if model.readsAlarms { SessionAlarmsCard(model: model) }
                 if model.publishes { SessionFilesCard(model: model) }
                 if model.links { SessionPullCard(model: model) }
@@ -34,6 +36,23 @@ private struct ToolCard<Content: View>: View {
                     Text(about).font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
                 content
+            }
+        }
+    }
+}
+
+private struct SideQuestionCard: View {
+    @ObservedObject var model: SessionToolsModel
+
+    var body: some View {
+        ToolCard(title: "Side question (/btw)", about: "A paid question about the conversation, answered beside its turn from a copy of it: the agent sees neither half. Only Claude sessions answer one.") {
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Ask about the conversation", text: $model.question, axis: .vertical).lineLimit(1...6).dashField().disabled(model.asking)
+                Button(model.asking ? "Asking\u{2026}" : "Ask") { model.ask() }.dashButton(.prominent).disabled(!model.canAsk)
+            }
+            if let error = model.askError { Notice(message: error) }
+            if let answer = model.answer {
+                if answer.failed { Notice(message: answer.text) } else { MarkdownView(source: answer.text, size: .footnote) }
             }
         }
     }

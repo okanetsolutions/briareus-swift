@@ -1,6 +1,6 @@
 // What a pull request's code review amounts to, as the server computes it (`reviewOutcome` and `reviewRounds` in the
 // `GET /pulls/{number}/code-reviews` answer, and `reviewOutcome` again in a verdict save's answer): the outcome and why,
-// whether it is stale or ready, the rounds used against the project's limit, the security pass and the approvals the
+// whether it is stale or ready, the rounds used against the project's limit, the security pass (ReviewSecurityLogic.swift) and the approvals the
 // change's risk asks for (with every approval on record, ReviewApprovalsLogic.swift). Both apps' Code reviews tab draw it
 // above the reviews. No UI here.
 import Foundation
@@ -62,50 +62,6 @@ struct ReviewReason: Equatable, Sendable, Identifiable {
         }
     }
     static func list(_ j: JSON) -> [ReviewReason] { j.items.enumerated().compactMap { ReviewReason($1, index: $0) } }
-}
-
-/// The pull request's security pass, under the project's `securityReview` policy.
-struct ReviewSecurity: Equatable, Sendable {
-    /// `off`, `advisory` or `required`.
-    var policy: String
-    /// `not_required`, `not_run`, `pending`, `incomplete`, `failed` or `passed`.
-    var result: String
-    /// Whether it keeps the outcome from passing: a required pass that has not passed.
-    var blocking: Bool
-    var reasons: [ReviewReason]
-
-    init?(_ j: JSON) {
-        guard j.isObject, let result = j["result"].nonEmpty else { return nil }
-        policy = j["policy"].nonEmpty ?? "off"
-        self.result = result
-        blocking = j["blocking"].is(true)
-        reasons = ReviewReason.list(j["reasons"])
-    }
-    /// Shown only when the project asks for a pass at all.
-    var shown: Bool { result != "not_required" }
-    /// "Passed", "Failed", "Not run", …, then "required" or "advisory".
-    var line: String {
-        let said: String
-        switch result {
-        case "passed": said = "Passed"
-        case "failed": said = "Failed"
-        case "not_run": said = "Not run"
-        case "incomplete": said = "Incomplete"
-        default: said = "Pending"
-        }
-        let held = policy == "required" || blocking ? "required" : policy == "off" ? "off" : "advisory"
-        return "\(said) \u{00B7} \(held)"
-    }
-    /// Why the pass stands as it does, for showing under it: an advisory pass's reasons reach no outcome reason.
-    var listedReasons: [ReviewReason] { reasons.filter { !$0.isNote } + reasons.filter(\.isNote) }
-    var tone: RowTone {
-        switch result {
-        case "passed": return .ok
-        case "failed": return .danger
-        case "incomplete", "not_run": return .warn
-        default: return .running
-        }
-    }
 }
 
 /// Whether the people the change's risk calls for approved the reviewed revision: a result of its own, apart from the outcome.

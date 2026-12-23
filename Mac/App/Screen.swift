@@ -24,6 +24,8 @@ enum Screen: Hashable, Identifiable {
     case usage
     /// The conversations waiting for you, with their questions to answer, and those working now.
     case status
+    /// The security pass of every open pull request, opened from Status.
+    case security
     case webApp(WebApp)
     /// The settings page's forms: `row` is the server's record (nil with `defaults` for a new one).
     case projectSettings(row: JSON?, defaults: JSON?)
@@ -69,6 +71,7 @@ enum Screen: Hashable, Identifiable {
         case .issue(let repo, let issue): return "issue:\(repo)#\(issue["number"].int ?? 0)"
         case .usage: return "usage"
         case .status: return "status"
+        case .security: return "security"
         case .webApp(let app): return app.rawValue
         case .projectSettings(let row, _): return "project-settings:\(row?["id"].int.map(String.init) ?? "new")"
         case .providerSettings(let row, _): return "provider-settings:\(row?["id"].int.map(String.init) ?? "new")"

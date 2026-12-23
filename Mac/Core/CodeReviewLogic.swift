@@ -160,10 +160,13 @@ struct CodeReview: Equatable, Sendable, Identifiable {
     var createdAt: Date?
     var completedAt: Date?
     var findings: [CodeReviewFinding]
+    /// Its own security pass, when it ran one.
+    var security: ReviewSecurity?
 
     init?(_ j: JSON) {
         guard let id = j["id"].truncatedInt else { return nil }
         self.id = id
+        security = ReviewSecurity(ofReview: j)
         sessionID = j["sessionId"].nonEmpty
         repo = j["repo"].string ?? ""
         prNumber = j["prNumber"].truncatedInt

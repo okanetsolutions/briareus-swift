@@ -1,6 +1,6 @@
 // What a pull request's code review amounts to, at the top of its Code reviews tab (the iPhone's ReviewOutcomeSection):
-// the outcome and the rounds used, whether it is ready, stale or still to reach GitHub, why, and the security pass. The
-// approvals the change's risk asks for follow in ReviewApprovalsCard. The words and tones are ReviewOutcomeLogic's.
+// the outcome and the rounds used, whether it is ready, stale or still to reach GitHub, why, and the security pass in full
+// (ReviewSecurityDetails). The approvals the change's risk asks for follow in ReviewApprovalsCard. The words and tones are ReviewOutcomeLogic's.
 import SwiftUI
 
 struct ReviewOutcomeCard: View {
@@ -29,31 +29,14 @@ struct ReviewOutcomeCard: View {
                 }
                 .padding(.top, 8)
             }
-            ReviewOutcomeFacts(outcome: outcome)
-        }
-    }
-}
-
-/// The security pass with its own reasons, when the project asks for it.
-private struct ReviewOutcomeFacts: View {
-    var outcome: ReviewOutcome
-
-    var body: some View {
-        if let security = outcome.security, security.shown {
-            fact("Security", security.line, Theme.color(security.tone))
-            ForEach(security.listedReasons) { reason in
-                Text(reason.message).font(Theme.footnote).padding(.top, 2)
-                    .foregroundStyle(reason.isNote ? Theme.muted : Theme.color(reason.tone))
-                    .fixedSize(horizontal: false, vertical: true)
+            if let security = outcome.security, security.shown {
+                HStack(spacing: 6) {
+                    Text("Security").font(Theme.footnoteSemibold).foregroundStyle(Theme.ink)
+                    Text(security.line).font(Theme.footnote).foregroundStyle(Theme.color(security.tone))
+                }
+                .padding(.top, 8).padding(.bottom, 2)
+                ReviewSecurityDetails(security: security)
             }
         }
-    }
-
-    private func fact(_ title: String, _ value: String, _ color: Color) -> some View {
-        HStack(spacing: 6) {
-            Text(title).font(Theme.footnoteSemibold).foregroundStyle(Theme.ink)
-            Text(value).font(Theme.footnote).foregroundStyle(color)
-        }
-        .padding(.top, 8)
     }
 }
