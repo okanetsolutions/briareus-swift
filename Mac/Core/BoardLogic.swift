@@ -333,12 +333,17 @@ struct BoardPullActions: Equatable, Sendable {
 struct BoardPullRuns: Equatable, Sendable {
     let total: Int
     let active: Int
+    /// A code review of it is one of the active runs.
+    let reviewing: Bool
 
-    init(total: Int = 0, active: Int = 0) { self.total = total; self.active = active }
+    init(total: Int = 0, active: Int = 0, reviewing: Bool = false) {
+        self.total = total; self.active = active; self.reviewing = reviewing
+    }
     init(_ sessions: [Session], number: Int) {
         let runs = sessions.filter { $0.pullNumber == number }
         total = runs.count
         active = runs.filter(\.isActive).count
+        reviewing = runs.contains(where: \.isReviewing)
     }
 
     /// Every pull request's runs in one pass over the conversations, so a board's rows look theirs up instead of each
@@ -348,10 +353,41 @@ struct BoardPullRuns: Equatable, Sendable {
         for s in sessions {
             guard let n = s.pullNumber else { continue }
             let was = out[n] ?? BoardPullRuns()
-            out[n] = BoardPullRuns(total: was.total + 1, active: was.active + (s.isActive ? 1 : 0))
+            out[n] = BoardPullRuns(total: was.total + 1, active: was.active + (s.isActive ? 1 : 0),
+                                   reviewing: was.reviewing || s.isReviewing)
         }
         return out
     }
+}
+
+extension Session {
+    /// A code review under way.
+    var isReviewing: Bool { isActive && raw["activity"].string == "review" }
+}
+
+/// What an errand's button on a pull request's row says: it offers the errand or says it is being started, and a code
+/// review's, while one runs, leads to that one instead of starting another.
+enum ErrandPill: Equatable, Sendable {
+    case offer, starting, reviewing
+
+    init(_ action: BoardAction, starting: Bool, runs: BoardPullRuns) {
+        self = starting ? .starting : action.id == "review" && runs.reviewing ? .reviewing : .offer
+    }
+    /// The words in place of the errand's own label.
+    var label: String? {
+        switch self {
+        case .offer: return nil
+        case .starting: return "Starting\u{2026}"
+        case .reviewing: return "Reviewing\u{2026}"
+        }
+    }
+}
+
+/// The conversations with the one a write just answered in its place, so its row says what the click did before they are
+/// read again.
+func sessionsAdding(_ started: JSON, to sessions: [Session]) -> [Session] {
+    guard let session = Session(started) else { return sessions }
+    return sessions.filter { $0.id != session.id } + [session]
 }
 
 /// A row has only the summary: warn about its conflicts and checks before reading the head to merge.

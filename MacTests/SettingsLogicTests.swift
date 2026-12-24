@@ -20,17 +20,15 @@ final class SettingsLogicTests: XCTestCase {
 
     func testProjectBodyKeepsUnknownFieldsAndDropsServerOnes() throws {
         var s = ProjectFormState(row: ["id": 4, "repo": "o/r", "sortOrder": 2, "createdAt": 1, "extra": "kept", "setupCommands": ["a"],
-                                       "workerBudgetUsd": nil, "actionProviderId": 2, "actionModel": "m", "actionEffort": "high"])
+                                       "actionProviderId": 2, "actionModel": "m", "actionEffort": "high"])
         XCTAssertEqual(s.id, 4)
         XCTAssertFalse(s.tabChanged(.project))
         s.texts[.setup] = "a\n\n b "
         XCTAssertTrue(s.tabChanged(.project))
-        s.texts[.budget] = "25"
         let body = try s.body().get()
         XCTAssertEqual(body["extra"], "kept")
         XCTAssertTrue(body["id"].isNull && body["sortOrder"].isNull && body["createdAt"].isNull)
         XCTAssertEqual(body["setupCommands"], ["a", "b"])
-        XCTAssertEqual(body["workerBudgetUsd"], 25)
         XCTAssertEqual(body["actionProviderId"], 2)
         XCTAssertEqual(body["actionModel"], "m")
         XCTAssertEqual(body["actionEffort"], "high")
@@ -53,7 +51,8 @@ final class SettingsLogicTests: XCTestCase {
         XCTAssertEqual(body["prAuthor"], "bo")
         XCTAssertEqual(body["qaTestRun"], true)
         // The keys the server no longer reads are never sent.
-        for gone in ["reviewAuthor", "autonomousReviewLoop", "reviewPublishInstructions", "reviewTestSheet", "reviewTestRun", "feedbackInstructions"] {
+        for gone in ["reviewAuthor", "autonomousReviewLoop", "reviewPublishInstructions", "reviewTestSheet", "reviewTestRun", "feedbackInstructions",
+                     "reviewRoundLimit", "workerBudgetUsd"] {
             XCTAssertNil(body.object?[gone], gone)
         }
         // A server whose projects predate the field gets no key for it.
@@ -86,12 +85,11 @@ final class SettingsLogicTests: XCTestCase {
     }
 
     func testReviewSettingsSitOnThePRActionsTab() throws {
-        var s = ProjectFormState(row: ["id": 4, "repo": "o/r", "reviewRoundLimit": 3, "securityReview": "off",
+        var s = ProjectFormState(row: ["id": 4, "repo": "o/r", "securityReview": "off",
                                        "enforceReviewOutcome": false, "reviewBenchmark": false])
-        for f in [ProjectField.roundLimit, .securityReview, .enforceOutcome, .benchmark] {
+        for f in [ProjectField.securityReview, .enforceOutcome, .benchmark] {
             XCTAssertTrue(s.offered(f), "\(f)"); XCTAssertEqual(f.tab, .review, "\(f)")
         }
-        XCTAssertEqual(s.text(.roundLimit), "3")
         XCTAssertEqual(s.text(.securityReview), "off")
         s.texts[.securityReview] = "required"
         s.bools[.enforceOutcome] = true
@@ -106,29 +104,9 @@ final class SettingsLogicTests: XCTestCase {
         if case .failure(let p) = s.body() { XCTAssertEqual(p.tab, ProjectTab.review.rawValue) } else { XCTFail("strict") }
         // A server from before these settings neither shows nor gets them.
         let old = ProjectFormState(row: ["repo": "o/r"])
-        for f in [ProjectField.roundLimit, .securityReview, .enforceOutcome, .benchmark] {
+        for f in [ProjectField.securityReview, .enforceOutcome, .benchmark] {
             XCTAssertFalse(old.offered(f), "\(f)"); XCTAssertNil(try old.body().get().object?[f.key], "\(f)")
         }
-    }
-
-    func testReviewRoundLimitIsAWholeNumberUpToTwenty() throws {
-        var s = ProjectFormState(row: ["id": 4, "repo": "o/r", "reviewRoundLimit": 3])
-        for (typed, sent) in [("0", 0), (" 20 ", 20), ("1", 1)] {
-            s.texts[.roundLimit] = typed
-            XCTAssertEqual(try s.body().get()["reviewRoundLimit"], JSON(sent), typed)
-        }
-        // Left empty it is sent as null, which the server reads as its default.
-        s.texts[.roundLimit] = ""
-        XCTAssertEqual(try s.body().get().object?["reviewRoundLimit"], .null)
-        for bad in ["21", "-1", "2.5", "many"] {
-            s.texts[.roundLimit] = bad
-            if case .failure(let p) = s.body() { XCTAssertEqual(p.tab, ProjectTab.review.rawValue, bad) } else { XCTFail(bad) }
-        }
-    }
-
-    func testTheRoundLimitFollowsThePRAuthorInTheTabOrder() {
-        let typed = ProjectField.allCases.filter { $0.tab == .review && $0.def.isTyped }
-        XCTAssertEqual(Array(typed.prefix(2)), [.prAuthor, .roundLimit])
     }
 
     func testAChoiceFieldNamesItsValues() {
@@ -137,7 +115,7 @@ final class SettingsLogicTests: XCTestCase {
         XCTAssertEqual(def.choices.map(\.value), ["off", "advisory", "required"])
         XCTAssertFalse(def.isTyped); XCTAssertTrue(def.isEdit)
         XCTAssertEqual(def.choiceTitle("unknown"), "unknown")
-        XCTAssertTrue(ProjectField.roundLimit.def.isTyped)
+        XCTAssertTrue(ProjectField.prAuthor.def.isTyped)
         XCTAssertNotNil(ProjectField.enforceOutcome.note(on: true))
         XCTAssertNotNil(ProjectField.benchmark.note(on: true))
         XCTAssertNil(ProjectField.benchmark.note(on: false))
@@ -149,16 +127,12 @@ final class SettingsLogicTests: XCTestCase {
         XCTAssertNotNil(ProjectField.isSelf.note(on: false))
     }
 
-    func testProjectBodyRefusesABadRepoOrBudget() {
+    func testProjectBodyRefusesABadRepo() {
         var s = ProjectFormState(row: [:])
         s.texts[.repo] = "nope"
         XCTAssertEqual(s.body().failureMessage, "Enter the repository as owner/name.")
         s.texts[.repo] = "o/r"
-        s.texts[.budget] = "-3"
-        if case .failure(let p) = s.body() {
-            XCTAssertEqual(p.tab, ProjectTab.orchestrator.rawValue)
-            XCTAssertTrue(p.message.hasPrefix("Budget (USD) must be a number"))
-        } else { XCTFail() }
+        XCTAssertNil(s.body().failureMessage)
     }
 
     func testTheProjectsBoardIsEditedAsItsAddress() throws {
@@ -189,6 +163,18 @@ final class SettingsLogicTests: XCTestCase {
         XCTAssertEqual(body["stepRuntimes"]["testRun"], ["providerId": 5, "model": "m", "effort": ""])
         XCTAssertTrue(s.tabChanged(.review))
         XCTAssertFalse(s.tabChanged(.orchestrator))
+    }
+
+    func testATestRunKeepsItsRuntimeWhetherOrNotAQARunExecutesIt() throws {
+        var s = ProjectFormState(row: ["repo": "o/r", "qaTestRun": false,
+                                       "stepRuntimes": ["testRun": ["providerId": 5, "model": "m", "effort": "high"]]])
+        XCTAssertTrue(s.offered(.testSheet)); XCTAssertTrue(s.offered(ProjectRuntime.testRun))
+        XCTAssertEqual(s.pick(.testRun), RuntimePick(providerId: 5, model: "m", effort: "high"))
+        XCTAssertEqual(try s.body().get()["stepRuntimes"]["testRun"], ["providerId": 5, "model": "m", "effort": "high"])
+        s.bools[.testRun] = true
+        XCTAssertEqual(try s.body().get()["stepRuntimes"]["testRun"], ["providerId": 5, "model": "m", "effort": "high"])
+        // The three pickers of the tab are told apart by their labels.
+        XCTAssertEqual(Set([ProjectRuntime.review, .testSheet, .testRun].map(\.providerLabel)).count, 3)
     }
 
     func testThePRActionsRuntimeEditsTheActionKeys() throws {

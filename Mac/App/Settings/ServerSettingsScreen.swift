@@ -1,6 +1,6 @@
 // The server itself, for an Admin token: draining it for maintenance (no new turns start, and it says when nothing is left
-// running, so it can be restarted safely), its workspace clone slots (what holds each, cleaned or set up afresh when idle),
-// and the prompt templates its agents are briefed with.
+// running, so it can be restarted safely), what its CI runners cost (CIRatesCard.swift), its workspace clone slots (what
+// holds each, cleaned or set up afresh when idle), and the prompt templates its agents are briefed with.
 import SwiftUI
 
 @MainActor
@@ -32,6 +32,12 @@ final class ServerSettingsModel: ObservableObject {
         }
         error = failure.flatMap { $0.kind == .cancelled ? nil : $0.description }
         return failure
+    }
+
+    /// Everything on the page again, the CI rates' card too.
+    func refresh() {
+        Task { _ = await load() }
+        if CIRatesModel.offered { Task { await CIRatesModel.kept().load() } }
     }
 
     func setDraining(_ on: Bool) {
@@ -78,14 +84,15 @@ struct ServerSettingsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(title: "Server", subtitle: "Maintenance and the workspace clone slots", buttons: [
-                HeaderButton(glyph: Glyph.symbol(0xE72C), tip: "Read it again") { Task { await model.load() } },
+            PaneHeader(title: "Server", subtitle: "Maintenance, CI rates and the workspace clone slots", buttons: [
+                HeaderButton(glyph: Glyph.symbol(0xE72C), tip: "Read it again") { model.refresh() },
             ])
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let e = model.error { NoticeBox(message: e).padding(.bottom, 12) }
                     if let n = model.notice { Text(n).font(Theme.footnote).foregroundStyle(Theme.muted).padding(.bottom, 12) }
                     if let m = model.maintenance { maintenance(m) }
+                    if CIRatesModel.offered { CIRatesCard() }
                     if store.supports("settings_workspaces") { workspaces }
                 }
                 .padding(.horizontal, Theme.paneMargin).padding(.vertical, 16)
@@ -93,6 +100,7 @@ struct ServerSettingsScreen: View {
             }
         }
         .task { await poll(every: 5) { await model.load() } }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in model.refresh() }
     }
 
     private func maintenance(_ m: JSON) -> some View {

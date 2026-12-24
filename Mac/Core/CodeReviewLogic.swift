@@ -38,6 +38,16 @@ enum CodeReviewVerification: String, Equatable, Sendable, CaseIterable {
     /// What an evidence picker offers, in the same order on both apps; nil leaves it unstated.
     static let choices: [CodeReviewVerification?] = allCases.map(Optional.some) + [nil]
     static func choiceTitle(_ verification: CodeReviewVerification?) -> String { verification?.title ?? "None" }
+
+    /// Whether `verification` is the evidence the server's review outcome asks of `verdict`: any for Optional, Confirmed
+    /// for Dismissed, none for Fix or no verdict.
+    static func settles(_ verdict: CodeReviewVerdict?, _ verification: CodeReviewVerification?) -> Bool {
+        switch verdict {
+        case .optional: return verification != nil
+        case .dismiss: return verification == .confirmed
+        case .fix, nil: return true
+        }
+    }
 }
 
 /// One finding a code review registered.
@@ -150,10 +160,13 @@ struct CodeReview: Equatable, Sendable, Identifiable {
     var createdAt: Date?
     var completedAt: Date?
     var findings: [CodeReviewFinding]
+    /// Its own security pass, when it ran one.
+    var security: ReviewSecurity?
 
     init?(_ j: JSON) {
         guard let id = j["id"].truncatedInt else { return nil }
         self.id = id
+        security = ReviewSecurity(ofReview: j)
         sessionID = j["sessionId"].nonEmpty
         repo = j["repo"].string ?? ""
         prNumber = j["prNumber"].truncatedInt
@@ -264,16 +277,9 @@ struct CodeReviewFindingEdit: Equatable, Sendable, Identifiable {
         let said = reason.cTrimmed
         return !said.isEmpty && (verdict == savedVerdict || said != savedReason)
     }
-    /// The evidence is what the server's review outcome asks of the verdict: any for Optional, Confirmed for Dismissed,
-    /// none for Fix or no verdict. Without it the pull request's review stays incomplete, so Save waits for it once the
+    /// Without the evidence the verdict asks for, the pull request's review stays incomplete, so Save waits for it once the
     /// verdict or the evidence is changed.
-    var hasVerification: Bool {
-        switch verdict {
-        case .optional: return verification != nil
-        case .dismiss: return verification == .confirmed
-        case .fix, nil: return true
-        }
-    }
+    var hasVerification: Bool { CodeReviewVerification.settles(verdict, verification) }
     /// The verdict and evidence as they were saved: rewording the reason of a ruling stored before evidence was asked keeps
     /// it as it was, neither better nor worse, so that edit is not held back.
     private var rulingUnchanged: Bool { verdict == savedVerdict && verification == savedVerification }

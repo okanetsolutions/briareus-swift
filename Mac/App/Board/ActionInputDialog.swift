@@ -1,4 +1,4 @@
-// The errand input dialog (dialog_action_input): the question an errand such as Give feedback asks before its paid
+// The errand input dialog (dialog_action_input): the question an errand that takes words asks before its paid
 // session starts, with the saved prompts (📚) and a voice note to fill its box.
 import AppKit
 import SwiftUI

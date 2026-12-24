@@ -1,12 +1,17 @@
-// Images in a reply: a block's inline text split around the links that point at an image, so each app draws a
-// preview in their place instead of a link, and the zoom of the viewer a preview opens. Both apps draw the same pieces.
+// Images and videos in a reply: a block's inline text split around the links that point at one, so each app draws a
+// preview or a player's tile in their place instead of a link, and the zoom of the viewer an image opens. Both apps draw
+// the same pieces.
 import Foundation
 
-/// A piece of a text block: inline text to lay out as before, or an image to preview.
+/// A piece of a text block: inline text to lay out as before, an image to preview, or a video to offer to play.
 enum MdPiece: Equatable, Sendable {
     case text([MdSpan])
     /// `alt` is the link's text, empty when it only repeated the URL.
     case image(url: String, alt: String)
+    /// `name` is the link's text, or the file's name when it only repeated the URL. Nothing is fetched until it is played.
+    case video(url: String, name: String)
+
+    fileprivate var isMedia: Bool { if case .text = self { return false }; return true }
 }
 
 extension Markdown {
@@ -22,16 +27,45 @@ extension Markdown {
         return imageExtensions.contains(ext)
     }
 
-    /// A block's inline text with each image link taken out as an `.image` piece. A link's consecutive spans (a label
-    /// with bold in it) make one image. Beside an image, the spacing and brackets that wrapped its URL and the
-    /// punctuation that ended its sentence go with it, and text left with nothing else is dropped. Text without images is
+    /// The extensions a link's path ends in to count as a video.
+    static let videoExtensions: Set<String> = ["mp4", "m4v", "webm", "mov", "ogv"]
+
+    /// Whether a link opens a video the apps offer to play: HTTPS, without credentials, its path ending in a video extension.
+    static func isVideo(url: String) -> Bool {
+        guard safeWebURL(url), let path = URLComponents(string: url)?.path else { return false }
+        return videoExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    /// The page that plays a video fitted to its window.
+    static func videoPage(url: String) -> String {
+        let source = [("&", "&amp;"), ("\"", "&quot;"), ("<", "&lt;"), (">", "&gt;"), ("'", "&#39;")]
+            .reduce(url) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        return """
+        <!doctype html><html><body style="margin:0;height:100vh;background:black">
+        <video src="\(source)" controls autoplay style="display:block;width:100%;height:100%;object-fit:contain"></video>
+        </body></html>
+        """
+    }
+
+    /// The piece a link to an image or a video is drawn as; nil for any other link.
+    private static func media(url: String, written image: Bool, text: String) -> MdPiece? {
+        if isVideo(url: url) {
+            let file = URLComponents(string: url).map { ($0.path as NSString).lastPathComponent } ?? ""
+            return .video(url: url, name: text.isEmpty || text == url ? file : text)
+        }
+        return isImage(url: url, written: image) ? .image(url: url, alt: text == url ? "" : text) : nil
+    }
+
+    /// A block's inline text with each image or video link taken out as a piece of its own. A link's consecutive spans (a
+    /// label with bold in it) make one piece. Beside one, the spacing and brackets that wrapped its URL and the
+    /// punctuation that ended its sentence go with it, and text left with nothing else is dropped. Text without either is
     /// one piece.
     static func pieces(_ text: String?) -> [MdPiece] {
         var out: [MdPiece] = []
         var run: [MdSpan] = []
-        func flushRun(beforeImage: Bool) {
-            if case .image? = out.last { trim(&run, fromStart: true, while: { $0.isWhitespace || closers.contains($0) }) }
-            if beforeImage { trim(&run, fromStart: false, while: { $0.isWhitespace || openers.contains($0) }) }
+        func flushRun(beforeMedia: Bool) {
+            if out.last?.isMedia == true { trim(&run, fromStart: true, while: { $0.isWhitespace || closers.contains($0) }) }
+            if beforeMedia { trim(&run, fromStart: false, while: { $0.isWhitespace || openers.contains($0) }) }
             if run.contains(where: { !$0.text.allSatisfy(\.isWhitespace) }) { out.append(.text(run)) }
             run = []
         }
@@ -39,19 +73,21 @@ extension Markdown {
         var i = 0
         while i < spans.count {
             let span = spans[i]
-            guard span.flags.contains(.link), let url = span.url, isImage(url: url, written: span.flags.contains(.image)) else {
-                run.append(span); i += 1; continue
+            guard span.flags.contains(.link), let url = span.url else { run.append(span); i += 1; continue }
+            var end = i, label = ""
+            while end < spans.count, spans[end].url == url, spans[end].flags.contains(.link) { label += spans[end].text; end += 1 }
+            guard let piece = media(url: url, written: span.flags.contains(.image), text: label) else {
+                run.append(contentsOf: spans[i..<end]); i = end; continue
             }
-            var alt = ""
-            while i < spans.count, spans[i].url == url, spans[i].flags.contains(.link) { alt += spans[i].text; i += 1 }
-            flushRun(beforeImage: true)
-            out.append(.image(url: url, alt: alt == url ? "" : alt))
+            flushRun(beforeMedia: true)
+            out.append(piece)
+            i = end
         }
-        flushRun(beforeImage: false)
+        flushRun(beforeMedia: false)
         return out
     }
 
-    /// What wraps a URL on its left: the image takes them with it.
+    /// What wraps a URL on its left: the image or video takes them with it.
     private static let openers: Set<Character> = ["(", "[", "{", "\"", "'", "<"]
     /// What follows a URL on its right: its closing bracket and the sentence's punctuation.
     private static let closers: Set<Character> = [")", "]", "}", "\"", "'", ">", ".", ",", ";", ":", "!", "?"]

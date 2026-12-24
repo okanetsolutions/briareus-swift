@@ -251,7 +251,7 @@ struct ProjectSettingsScreen: View {
         case .project:
             Section { field(.repo); field(.label) }.listRowBackground(Theme.row)
             ProjectGithubAccountSection(model: githubAccount)
-            checkSection(.enabled); checkSection(.printing)
+            checkSection(.enabled); checkSection(.printing); checkSection(.mail)
             Section { field(.localDir); field(.localLimit); field(.board) }.listRowBackground(Theme.row)
             Section { field(.setup); field(.php) } header: { Text("Setup") } footer: {
                 Text("This project's own prompt wording is kept on the server; saving here keeps it as it is.")
@@ -260,25 +260,24 @@ struct ProjectSettingsScreen: View {
         case .database:
             Section { field(.dbName); field(.dbExt) }.listRowBackground(Theme.row)
         case .review:
-            Section { field(.prAuthor); field(.roundLimit) }.listRowBackground(Theme.row)
+            Section { field(.prAuthor) }.listRowBackground(Theme.row)
             ProjectReviewRules(state: state, text: model.binding, toggle: model.toggle)
             if state.offered(.review) {
                 Section { runtime(.review) } header: { Text("Runtime") }.listRowBackground(Theme.row)
             }
-            // Each step runs as a turn of its own, on the PR actions' runtime unless it names one; a step switched off has none.
+            // Each step runs on the PR actions' runtime unless it names one, whether an errand starts it or a QA run does.
             if state.offered(.testSheet) {
                 Section { runtime(.testSheet) } header: { Text("Test sheet") }.listRowBackground(Theme.row)
             }
             Section {
+                runtime(.testRun)
                 check(.testRun)
-                if state.bool(.testRun) { runtime(.testRun) }
             } header: { Text("Test run") }
             .listRowBackground(Theme.row)
             Section { field(.qaNotes); field(.sheetSteps) } header: { Text("Prompts") }.listRowBackground(Theme.row)
         case .orchestrator:
             Section {
                 runtime(.worker)
-                field(.budget)
             } footer: {
                 Text("The orchestrator's standing instructions for this project live on the server, in its “Orchestrator instructions” template.")
             }

@@ -97,7 +97,7 @@ struct ConversationScreen: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Theme.canvas)
             // Pulling down reads the whole transcript again, in case the saved one drifted from the server's.
-            .refreshable { await model.refresh(full: true) }
+            .refreshable { await model.reload() }
             .onChange(of: model.transcript.events.count) { old, _ in
                 if old == 0 {
                     // The first page can be thousands of events, and row heights are estimated until laid out, so one
@@ -246,9 +246,6 @@ struct ConversationScreen: View {
                 // An admin token's; the session record carries the settings, so the item says when deliveries are on.
                 if store.supports("session_webhook") {
                     Button(s.raw["webhook"]["armed"].is(true) ? "Webhook \u{25CF}" : "Webhook", systemImage: "bolt") { navigate(.webhook(session: s.raw)) }
-                }
-                if store.supports("session_stats") {
-                    Button("Resources", systemImage: "gauge.with.dots.needle.33percent") { navigate(.sessionStats(session: s.raw)) }
                 }
             }
             Section {

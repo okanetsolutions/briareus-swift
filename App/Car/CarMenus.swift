@@ -415,7 +415,7 @@ extension CarAssistant {
         var rows = [fact(issue.author.map { "By @\($0)" } ?? "Issue", said.joined(separator: " · "), symbol: "smallcircle.filled.circle")]
         let sessions = store.feed(repo).sessions.filter { issueRunMatches($0, issue: issue, repo: repo) }
         if store.supports("start_session") {
-            // An epic is worked by an orchestrator, which the Mac app starts; its sub-issues start here.
+            // An epic is worked by an orchestrator, which the apps do not start; its sub-issues start here.
             if issue.isEpic {
                 rows.append(fact("Start its sub-issues one by one", "An epic is not started from the car", symbol: "square.stack.3d.up"))
             } else {

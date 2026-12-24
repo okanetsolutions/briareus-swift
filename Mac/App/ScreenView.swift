@@ -15,6 +15,7 @@ struct ScreenView: View {
         case .issue(let repo, let issue): IssueScreen(repo: repo, issue: issue)
         case .usage: UsageScreen()
         case .status: StatusScreen()
+        case .security: SecurityScreen()
         case .webApp(let app): WebAppScreen(app: app)
         case .projectSettings(let row, let defaults): ProjectSettingsScreen(row: row, defaults: defaults)
         case .providerSettings(let row, let defaults): ProviderSettingsScreen(row: row, defaults: defaults)
@@ -29,12 +30,13 @@ struct ScreenView: View {
         case .templatesSettings: TemplatesSettingsScreen()
         case .webhook(let session): WebhookScreen(session: session)
         case .mailWake(let session): MailWakeScreen(session: session)
-        case .sessionStats(let session): SessionStatsScreen(session: session)
+        case .sessionTools(let session): SessionToolsScreen(session: session)
         case .serverStats: ServerStatsScreen()
         case .ciStats: CIStatsScreen()
         case .sshMonitoring(let id): SSHMonitoringScreen(serverID: id)
         case .personalConnection(let kind): PersonalConnectionScreen(kind: kind)
         case .sharing: SharingScreen()
+        case .smartHome: SmartHomeScreen()
         case .sshServers: SSHServersScreen()
         }
     }

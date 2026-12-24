@@ -62,12 +62,8 @@ final class MailWakeModel: ObservableObject {
         if !dirty { dirty = true }
         guardLeaving { [weak self] in self?.canLeave() ?? true }
     }
-    func canLeave() -> Bool {
-        guard dirty else { return true }
-        let leave = confirmDiscard("The mail wake rules have not been saved.")
-        if leave { dirty = false }
-        return leave
-    }
+    /// Only asks: the page stays, its edits still unsaved, when another form under it is kept.
+    func canLeave() -> Bool { !dirty || confirmDiscard("The mail wake rules have not been saved.") }
 
     // MARK: Editing
 

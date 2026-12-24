@@ -9,7 +9,7 @@ struct SSHServerFolderList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField("Search servers or projects", text: $model.query).dashField()
+            SearchField("Search servers or projects", text: $model.query)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let error = model.error { Notice(message: error).padding(.bottom, 8) }

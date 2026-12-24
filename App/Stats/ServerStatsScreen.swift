@@ -5,7 +5,6 @@ struct ServerStatsScreen: View {
     @StateObject private var model: ServerStatsModel
     private let embedded: Bool
     @EnvironmentObject private var store: Store
-    @Environment(\.navigate) private var navigate
 
     init(model: ServerStatsModel? = nil, embedded: Bool = false) {
         _model = StateObject(wrappedValue: model ?? ServerStatsModel())
@@ -34,17 +33,7 @@ struct ServerStatsScreen: View {
     }
 
     @ViewBuilder private var content: some View {
-        if model.tab == .sessions {
-            if model.sessionsLoaded {
-                Section("Open sessions") {
-                    if model.rows.isEmpty { Text("No session is open.").foregroundStyle(.secondary) }
-                    ForEach(model.rows) { row in
-                        Button { navigate(.sessionStats(session: model.record(row))) } label: { StatsRowView(row: row) }
-                            .tint(.primary)
-                    }
-                }
-            } else if model.error == nil { ProgressView() }
-        } else if let server = model.server {
+        if let server = model.server {
             switch model.tab {
             case .overview:
                 Section("Machine and Briareus") {
@@ -57,7 +46,7 @@ struct ServerStatsScreen: View {
                     if server.diskTiles.isEmpty { Text("No disks are reported.").foregroundStyle(.secondary) }
                     else { StatTiles(tiles: server.diskTiles).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 }
-            case .sessions, .sshServers: EmptyView()
+            case .sshServers: EmptyView()
             }
         } else if model.error == nil { ProgressView() }
     }

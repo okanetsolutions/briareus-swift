@@ -378,6 +378,7 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(l.json["nextPage"].int, 1)
         XCTAssertEqual(PullFileList(l.json)?.nextPage, 1)
         let m = PullFileList(j(#"{"pr":{"headSha":"h","baseSha":"b"},"files":[{"filename":"a","additions":2}],"nextPage":4,"truncated":true}"#))!
+        XCTAssertEqual(m.headSha, "h"); XCTAssertNil(l.headSha)
         let again = PullFileList(m.json)!
         XCTAssertEqual(again.nextPage, 4); XCTAssertTrue(again.truncated); XCTAssertEqual(again.files.count, 1); XCTAssertEqual(again.files[0].additions, 2)
         XCTAssertEqual(again.json, m.json)

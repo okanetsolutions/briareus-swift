@@ -91,12 +91,11 @@ enum ProjectTab: Int, CaseIterable, Sendable {
 
 enum ProjectField: Int, CaseIterable, Sendable {
     case repo, label, enabled, localDir, localLimit, board
-    case setup, php, printing
+    case setup, php, printing, mail
     case dbName, dbExt
-    // The round limit sits beside the PR author, so Return goes from one to the other.
-    case prAuthor, roundLimit, testRun, qaNotes, sheetSteps
+    case prAuthor, testRun, qaNotes, sheetSteps
     case securityReview, enforceOutcome, benchmark
-    case budget, isSelf
+    case isSelf
     case env
     case run, profiles
 
@@ -112,6 +111,7 @@ enum ProjectField: Int, CaseIterable, Sendable {
         case .board: return SettingsField(key: "projectBoard", kind: .board, label: "GitHub Projects board", cue: "https://github.com/orgs/acme/projects/1/views/2",
             hint: "The board the project's ▦ Board tab shows: its address on GitHub, with the view whose filter and columns it follows. The project's GitHub account (or the server's GITHUB_TOKEN without one) needs Projects: read. Leave empty for no Board tab.", mono: true)
         case .printing: return SettingsField(key: "printToolsEnabled", kind: .bool, label: "Allow sessions to print on the server’s printers", hint: "Gives interactive sessions access to the server’s CUPS printers; off by default.")
+        case .mail: return SettingsField(key: "mailToolsEnabled", kind: .bool, label: "Allow sessions to access connected email accounts", hint: "Gives interactive sessions access to their owner's connected mailboxes, which mail wake needs; off by default.")
         case .setup: return SettingsField(key: "setupCommands", kind: .list, label: "Setup commands",
             hint: "One shell command per line, run in the checkout in order before the session starts. The first failure aborts the session.", rows: 6, mono: true)
         case .php: return SettingsField(key: "phpBinDir", kind: .text, label: "PHP bin directory", cue: "/usr/bin (or ~/.phpenv/versions/8.4/bin)",
@@ -121,20 +121,16 @@ enum ProjectField: Int, CaseIterable, Sendable {
         case .dbExt: return SettingsField(key: "dbExtensions", kind: .list, label: "Postgres extensions",
             hint: "One extension name per line, created in the session's database right after it is created. A fresh Postgres database carries only what template1 does, so migrations that declare a vector column fail without this. The extension itself must already be installed on the server. Ignored on MySQL.", rows: 2, mono: true)
         case .prAuthor: return SettingsField(key: "prAuthor", kind: .text, label: "PR author", cue: "github-username", mono: true)
-        case .testRun: return SettingsField(key: "qaTestRun", kind: .bool, label: "Execute the test sheet and record a video of each scenario")
+        case .testRun: return SettingsField(key: "qaTestRun", kind: .bool, label: "QA runs also execute the test sheet and record a video of each scenario")
         case .qaNotes: return SettingsField(key: "qaNotes", kind: .area, label: "QA notes",
             hint: "Appended to the test sheet and test run prompts: logins, tenants, URLs, whatever a tester needs that the repository does not say.", rows: 4)
         case .sheetSteps: return SettingsField(key: "testSheetInstructions", kind: .area, label: "Test sheet closing steps",
             hint: "Appended to the end of the 📋 Test sheet prompt: what this project wants done once the sheet is on the pull request. Leave empty to add nothing.", rows: 4)
-        case .roundLimit: return SettingsField(key: "reviewRoundLimit", kind: .number, label: "Review rounds per pull request", cue: "3",
-            hint: "How many code review rounds a pull request gets across all its commits before a person has to grant one more, 1 to 20, or 0 for no limit. Leave empty for the server's default.")
         case .securityReview: return SettingsField(key: "securityReview", kind: .choice, label: "Security review",
             hint: "Whether every code review runs a security pass after discovery, one more turn on the review's runtime. Advisory shows its result; Required keeps the review outcome from passing until the pass has passed.",
             choices: [SettingsChoice(value: "off", title: "Off"), SettingsChoice(value: "advisory", title: "Advisory"), SettingsChoice(value: "required", title: "Required")])
         case .enforceOutcome: return SettingsField(key: "enforceReviewOutcome", kind: .bool, label: "Publish the review outcome to GitHub as commit statuses")
         case .benchmark: return SettingsField(key: "reviewBenchmark", kind: .bool, label: "Use this repository for the review benchmark")
-        case .budget: return SettingsField(key: "workerBudgetUsd", kind: .number, label: "Budget (USD)", cue: "no cap",
-            hint: "What one orchestration may spend — the supervisor's turns plus every worker's — before it pauses and waits for you. Only turns whose provider reports a cost count. Leave empty for no cap.")
         case .isSelf: return SettingsField(key: "isSelf", kind: .bool, label: "This project is Briareus itself")
         case .env: return SettingsField(key: "envTemplate", kind: .area, label: ".env template",
             hint: "Written into the checkout as .env before the setup steps run, on every session. Leave empty to use whatever the repository ships.", rows: 10, mono: true)
@@ -165,10 +161,10 @@ enum ProjectField: Int, CaseIterable, Sendable {
     /// The project and how a checkout of it is set up share the first tab.
     var tab: ProjectTab {
         switch self {
-        case .repo, .label, .enabled, .localDir, .localLimit, .board, .setup, .php, .printing: return .project
+        case .repo, .label, .enabled, .localDir, .localLimit, .board, .setup, .php, .printing, .mail: return .project
         case .dbName, .dbExt: return .database
-        case .prAuthor, .testRun, .qaNotes, .sheetSteps, .roundLimit, .securityReview, .enforceOutcome, .benchmark: return .review
-        case .budget, .isSelf: return .orchestrator
+        case .prAuthor, .testRun, .qaNotes, .sheetSteps, .securityReview, .enforceOutcome, .benchmark: return .review
+        case .isSelf: return .orchestrator
         case .env: return .env
         case .run, .profiles: return .run
         }
@@ -191,7 +187,14 @@ enum ProjectRuntime: Int, CaseIterable, Sendable {
         case .worker: return "Same as the orchestrator"
         }
     }
-    var providerLabel: String { self == .worker ? "Worker provider" : "Provider" }
+    var providerLabel: String {
+        switch self {
+        case .review: return "Provider"
+        case .testSheet: return "Test sheet provider"
+        case .testRun: return "Test run provider"
+        case .worker: return "Worker provider"
+        }
+    }
     var tab: ProjectTab { self == .worker ? .orchestrator : .review }
     /// The key whose presence says the server's projects carry this picker.
     var presenceKey: String { step != nil ? "stepRuntimes" : providerKey! }
@@ -295,28 +298,13 @@ struct ProjectFormState: Equatable, Sendable {
                     return .failure(FormProblem(message: "\(f.def.label) must be the board's address on GitHub, such as https://github.com/orgs/acme/projects/1/views/2, or empty for none.", tab: f.tab.rawValue))
                 }
                 body[key] = board
-            case .number where f == .localLimit:
-                // A whole number from 0 (no limit) to 10; left empty, the server keeps what it has.
+            case .number:
+                // The local sessions, the only number: a whole one from 0 (no limit) to 10; left empty, the server keeps what it has.
                 let t = text(f).cTrimmed
                 if t.isEmpty { body.remove(key) }
                 else if let n = Int(t), (0...10).contains(n) { body[key] = JSON(n) }
                 else {
                     return .failure(FormProblem(message: "\(f.def.label) must be a whole number from 1 to 10, or 0 for no limit.", tab: f.tab.rawValue))
-                }
-            case .number where f == .roundLimit:
-                // A whole number from 0 (no limit) to 20; left empty, the server's default.
-                let t = text(f).cTrimmed
-                if t.isEmpty { body[key] = .null }
-                else if let n = Int(t), (0...20).contains(n) { body[key] = JSON(n) }
-                else {
-                    return .failure(FormProblem(message: "\(f.def.label) must be a whole number from 1 to 20, or 0 for no limit.", tab: f.tab.rawValue))
-                }
-            case .number:
-                let t = text(f).cTrimmed
-                if t.isEmpty { body[key] = .null }
-                else if let n = Double(t), n.isFinite, n >= 0 { body[key] = .number(n) }
-                else {
-                    return .failure(FormProblem(message: "\(f.def.label) must be a number of dollars, such as 25 or 12.5, or empty for no cap.", tab: f.tab.rawValue))
                 }
             }
         }

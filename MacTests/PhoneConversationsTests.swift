@@ -46,7 +46,6 @@ final class PhoneConversationsTests: XCTestCase {
                        "Claude \u{00B7} feat/x \u{00B7} idle \u{00B7} 10m ago")
         XCTAssertEqual(session(["awaitingAnswer": true, "orchestrator": true, "branch": "b"]).conversationRowDetail(now: now),
                        "\u{1F9ED} orchestrator \u{00B7} waiting")
-        XCTAssertEqual(session(["status": "running", "zeus": true]).conversationRowDetail(now: now), "\u{26A1} zeus \u{00B7} running")
     }
 
     func testRowCarriesTheRecordsValues() {

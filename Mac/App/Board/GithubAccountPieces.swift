@@ -10,28 +10,24 @@ struct GithubAccountItem: View {
     @ObservedObject var account: ProjectGithubAccountModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text("GitHub account").font(Theme.captionSemibold).foregroundStyle(Theme.muted).lineLimit(1).padding(.bottom, 8)
-            VStack(alignment: .leading, spacing: 4) {
-                if let identity = account.identity {
-                    GithubHealthLine(symbol: identity.symbol, tone: identity.tone, title: identity.line)
-                    if let detail = identity.detail {
-                        Text(detail).font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-                    }
-                } else if let error = account.loadError {
-                    Notice(message: error)
-                } else if account.reading {
-                    LoadingNote(text: "Reading the account…")
-                } else {
-                    Button { Task { await account.load() } } label: {
-                        Label("Show GitHub account", systemImage: "person.badge.key")
-                    }
-                    .dashButton(.bordered)
-                    .help("Read which GitHub account the server uses for this project")
+        SidebarSection("GitHub account") {
+            if let identity = account.identity {
+                GithubHealthLine(symbol: identity.symbol, tone: identity.tone, title: identity.line)
+                if let detail = identity.detail {
+                    Text(detail).font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
+            } else if let error = account.loadError {
+                Notice(message: error)
+            } else if account.reading {
+                LoadingNote(text: "Reading the account…")
+            } else {
+                Button { Task { await account.load() } } label: {
+                    Label("Show GitHub account", systemImage: "person.badge.key")
+                }
+                .dashButton(.bordered)
+                .help("Read which GitHub account the server uses for this project")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

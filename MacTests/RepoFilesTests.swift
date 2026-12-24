@@ -102,4 +102,9 @@ final class RepoFilesTests: XCTestCase {
         XCTAssertEqual(CodeLanguage.of("Dockerfile").name, "Dockerfile")
         XCTAssertEqual(CodeLanguage.of("resources/views/a.blade.php").name, "Blade")
     }
+
+    func testAnArchiveIsNamedAfterItsRepositoryAndCommit() {
+        XCTAssertEqual(repoArchiveName(repo: "o/briareus", ref: String(repeating: "a1b2c3d4", count: 5)), "briareus-a1b2c3d.tar.gz")
+        XCTAssertEqual(repoArchiveName(repo: "o/briareus", ref: "feat/x:y"), "briareus-feat_x_y.tar.gz")
+    }
 }

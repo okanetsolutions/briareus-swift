@@ -1,8 +1,8 @@
 // What a pull request's code review amounts to, as the server computes it (`reviewOutcome` and `reviewRounds` in the
 // `GET /pulls/{number}/code-reviews` answer, and `reviewOutcome` again in a verdict save's answer): the outcome and why,
-// whether it is stale or ready, the rounds used against the project's limit, the security pass and the approvals the
-// change's risk asks for (with every approval on record, ReviewApprovalsLogic.swift). Both apps' Code reviews tab draw it
-// above the reviews. No UI here.
+// whether it is stale or ready, the rounds used, the security pass (ReviewSecurityLogic.swift) and the approvals the change's
+// risk asks for (with every approval on record, ReviewApprovalsLogic.swift). Both apps' Code reviews tab draw it above the
+// reviews. No UI here.
 import Foundation
 
 /// The outcome itself: never read from a label or an approval, only from the server's own records.
@@ -64,50 +64,6 @@ struct ReviewReason: Equatable, Sendable, Identifiable {
     static func list(_ j: JSON) -> [ReviewReason] { j.items.enumerated().compactMap { ReviewReason($1, index: $0) } }
 }
 
-/// The pull request's security pass, under the project's `securityReview` policy.
-struct ReviewSecurity: Equatable, Sendable {
-    /// `off`, `advisory` or `required`.
-    var policy: String
-    /// `not_required`, `not_run`, `pending`, `incomplete`, `failed` or `passed`.
-    var result: String
-    /// Whether it keeps the outcome from passing: a required pass that has not passed.
-    var blocking: Bool
-    var reasons: [ReviewReason]
-
-    init?(_ j: JSON) {
-        guard j.isObject, let result = j["result"].nonEmpty else { return nil }
-        policy = j["policy"].nonEmpty ?? "off"
-        self.result = result
-        blocking = j["blocking"].is(true)
-        reasons = ReviewReason.list(j["reasons"])
-    }
-    /// Shown only when the project asks for a pass at all.
-    var shown: Bool { result != "not_required" }
-    /// "Passed", "Failed", "Not run", …, then "required" or "advisory".
-    var line: String {
-        let said: String
-        switch result {
-        case "passed": said = "Passed"
-        case "failed": said = "Failed"
-        case "not_run": said = "Not run"
-        case "incomplete": said = "Incomplete"
-        default: said = "Pending"
-        }
-        let held = policy == "required" || blocking ? "required" : policy == "off" ? "off" : "advisory"
-        return "\(said) \u{00B7} \(held)"
-    }
-    /// Why the pass stands as it does, for showing under it: an advisory pass's reasons reach no outcome reason.
-    var listedReasons: [ReviewReason] { reasons.filter { !$0.isNote } + reasons.filter(\.isNote) }
-    var tone: RowTone {
-        switch result {
-        case "passed": return .ok
-        case "failed": return .danger
-        case "incomplete", "not_run": return .warn
-        default: return .running
-        }
-    }
-}
-
 /// Whether the people the change's risk calls for approved the reviewed revision: a result of its own, apart from the outcome.
 struct ReviewApprovals: Equatable, Sendable {
     var enabled: Bool
@@ -155,29 +111,16 @@ struct ReviewApprovals: Equatable, Sendable {
     var tone: RowTone { result == "satisfied" ? .ok : result == "not_required" ? .muted : .warn }
 }
 
-/// The pull request's review rounds against its project's `reviewRoundLimit`.
+/// The review rounds the pull request has used; the server puts no limit on them.
 struct ReviewRounds: Equatable, Sendable {
-    /// 0 for no limit.
-    var limit: Int
     var used: Int
-    var limitReached: Bool
-    /// How many rounds a person granted past the limit.
-    var continuations: Int
 
     init?(_ j: JSON) {
         guard j.isObject, let used = j["used"].truncatedInt else { return nil }
-        limit = j["limit"].truncatedInt ?? 0
         self.used = used
-        limitReached = j["limitReached"].is(true)
-        continuations = j["continuations"].truncatedInt ?? 0
     }
-    /// "2 of 3 rounds", "4 rounds" without a limit, "3 of 3 rounds · 1 granted past the limit".
-    var line: String {
-        var said = limit > 0 ? "\(used) of \(limit) round\(limit == 1 ? "" : "s")" : "\(used) round\(used == 1 ? "" : "s")"
-        if continuations > 0 { said += " \u{00B7} \(continuations) granted past the limit" }
-        return said
-    }
-    var tone: RowTone { limitReached ? .warn : .muted }
+    /// "1 round", "4 rounds".
+    var line: String { "\(used) round\(used == 1 ? "" : "s")" }
 }
 
 /// A pull request's review outcome, with its rounds, security pass and approvals.
@@ -232,7 +175,7 @@ struct ReviewOutcome: Equatable, Sendable {
     /// What the answer to the write named `call` replaces of the kept outcome and rounds.
     static func source(after call: String) -> Source {
         switch call {
-        case "update_code_review_finding": return .verdict
+        case "update_code_review_finding", "update_code_review_decision": return .verdict
         case "approve_pull", "withdraw_pull_approval": return .approval
         default: return .other
         }
@@ -261,15 +204,8 @@ struct ReviewOutcome: Equatable, Sendable {
 
     /// What blocks or explains the outcome, the blocking ones first; the notes, which only inform, after them.
     var listedReasons: [ReviewReason] { reasons.filter { !$0.isNote } + reasons.filter(\.isNote) }
-    /// Why the outcome is out of date, when it is: past the round limit no review of the new revision runs until a person
-    /// grants one more round.
-    var staleNote: String? {
-        guard stale else { return nil }
-        if rounds?.limitReached == true {
-            return "The pull request moved on from the reviewed revision, and its review rounds are used: no review runs until one more round is granted."
-        }
-        return "The pull request moved on from the reviewed revision."
-    }
+    /// Why the outcome is out of date, when it is.
+    var staleNote: String? { stale ? "The pull request moved on from the reviewed revision." : nil }
     /// A project that enforces the outcome on GitHub, whose commit status GitHub does not carry: not yet, being retried
     /// after a refusal, or refused for good.
     var statusNote: String? {

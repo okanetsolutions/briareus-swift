@@ -1,5 +1,5 @@
-// The Resources screens' pieces, as the Mac's StatsKit draws them in system text styles: a chart of the last hour and a
-// row of figures. They draw StatsLogic's values; the tone of a gauge and the slot of a line are decided there.
+// The Server screen's pieces, as the Mac's StatsKit draws them in system text styles: a chart of the last hour. They draw
+// StatsLogic's values; the tone of a gauge and the slot of a line are decided there.
 import Charts
 import SwiftUI
 
@@ -61,26 +61,5 @@ private struct StatsLines: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(chart.title)
         .accessibilityValue(chart.series.map { "\($0.label) \($0.latest)" }.joined(separator: ", "))
-    }
-}
-
-/// A session or a kind of process: its name and line, then CPU with its share of the machine as a bar, and memory.
-struct StatsRowView: View {
-    var row: StatsRow
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title).font(.body).lineLimit(1).truncationMode(.tail)
-                Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(row.cpu).font(.subheadline.weight(.semibold).monospacedDigit())
-                StatGauge(fraction: row.cpuShare ?? 0, color: Theme.color(statsTone(row.cpuShare))).frame(width: 56)
-            }
-            Text(row.memory).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                .frame(minWidth: 60, alignment: .trailing)
-        }
-        .accessibilityElement(children: .combine)
     }
 }

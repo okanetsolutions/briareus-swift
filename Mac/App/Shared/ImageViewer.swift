@@ -1,53 +1,7 @@
 // An image a reply's preview opens in a window of its own, the way Preview shows one: fitted to the window, zoomed with
 // a pinch, a double click or ⌘+ / ⌘- / ⌘0, dragged to move once zoomed, and closed with Esc or ⌘W. Core's `ImageZoom`
-// keeps the zoom. The iPhone's twin is App/Shared/ImageViewer.swift.
-import AppKit
+// keeps the zoom, MediaWindows.swift the window. The iPhone's twin is App/Shared/ImageViewer.swift.
 import SwiftUI
-
-/// The open image windows, one per image: clicking a preview whose image is already open brings its window forward.
-@MainActor
-final class ImageWindows: NSObject, NSWindowDelegate {
-    static let shared = ImageWindows()
-    private var windows: [String: NSWindow] = [:]
-
-    func owns(_ window: NSWindow) -> Bool { windows.values.contains { $0 === window } }
-
-    /// Opens `image`, as the preview already loaded it, in a window over the one in front.
-    func open(_ image: Image, url: String, alt: String) {
-        if let w = windows[url] {
-            if w.isMiniaturized { w.deminiaturize(nil) }
-            w.makeKeyAndOrderFront(nil)
-            return
-        }
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 960, height: 720), styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                         backing: .buffered, defer: false)
-        w.isReleasedWhenClosed = false
-        w.tabbingMode = .disallowed
-        w.minSize = NSSize(width: 360, height: 280)
-        w.title = alt.isEmpty ? (URL(string: url)?.lastPathComponent ?? "Image") : alt
-        w.contentView = NSHostingView(rootView: ImageViewer(image: image, url: url, alt: alt) { [weak w] in w?.close() }
-            .foregroundStyle(Theme.ink).noWritingTools())
-        w.delegate = self
-        // Centred on the screen of the window it was opened from.
-        if let area = (NSApp.keyWindow?.screen ?? NSScreen.main)?.visibleFrame {
-            w.setContentSize(NSSize(width: min(960, area.width * 0.85), height: min(720, area.height * 0.85)))
-            w.setFrameOrigin(NSPoint(x: area.midX - w.frame.width / 2, y: area.midY - w.frame.height / 2))
-        } else {
-            w.center()
-        }
-        windows[url] = w
-        w.makeKeyAndOrderFront(nil)
-    }
-
-    /// Signing out or a revoked token: the images go with everything else.
-    func closeAll() { for w in Array(windows.values) { w.close() } }
-
-    func windowWillClose(_ notification: Notification) {
-        guard let w = notification.object as? NSWindow, let url = windows.first(where: { $0.value === w })?.key else { return }
-        windows[url] = nil
-        w.contentView = nil
-    }
-}
 
 /// The window's page: the zoom buttons and Open in Browser over the image.
 struct ImageViewer: View {

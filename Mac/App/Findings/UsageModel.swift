@@ -26,7 +26,7 @@ final class UsageModel: ObservableObject {
     init() { restore() }
 
     /// The screen's model while Usage is on the stack, so the picks survive a session opened from it.
-    private static let keeper = FDKit.Keeper<UsageModel>(.usage)
+    private static let keeper = ScreenKeeper<UsageModel>(.usage)
     static func kept() -> UsageModel { keeper.obtain(UsageModel.init) { $0.stop() } }
 
     /// The payload drawn: only the one that answered the current window and picks.

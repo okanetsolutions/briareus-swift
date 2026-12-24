@@ -1,4 +1,4 @@
-// The Resources screens' pieces: a figure's tile with its gauge, a chart of the last hour and a row of figures. They draw
+// The Server screen's pieces: a figure's tile with its gauge and a chart of the last hour. They draw
 // StatsLogic's values; the tone of a gauge and the slot of a line are decided there.
 import Charts
 import SwiftUI
@@ -61,29 +61,5 @@ private struct StatsLines: View {
         }
         .accessibilityLabel(chart.title)
         .accessibilityValue(chart.series.map { "\($0.label) \($0.latest)" }.joined(separator: ", "))
-    }
-}
-
-/// A session or a kind of process: its name and line, then CPU with its share of the machine as a bar, and memory.
-struct StatsRowView: View {
-    var row: StatsRow
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).font(Theme.subheadline).foregroundStyle(Theme.ink).lineLimit(1).truncationMode(.tail)
-                Text(row.detail).font(Theme.caption).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(row.cpu).font(Theme.footnoteSemibold).foregroundStyle(Theme.ink).monospacedDigit()
-                StatGauge(fraction: row.cpuShare ?? 0, color: Theme.color(statsTone(row.cpuShare))).frame(width: 64)
-            }
-            Text(row.memory).font(Theme.footnote).foregroundStyle(Theme.muted).monospacedDigit()
-                .frame(minWidth: 64, alignment: .trailing)
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: BriareusRadius.md).fill(Theme.raise))
-        .accessibilityElement(children: .combine)
     }
 }

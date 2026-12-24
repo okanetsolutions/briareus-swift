@@ -1,5 +1,5 @@
-// The CI/CD screen's sections: the totals as tiles, the daily stacked bars (Swift Charts, in a card as the Resources
-// charts are), a list of groups (repositories, failing checks) and the recent runs with Load more. They draw CILogic's
+// The CI/CD screen's sections: the totals as tiles, the daily stacked bars (Swift Charts, in a card as the Server
+// screen's charts are), a list of groups (repositories, failing checks) and the recent runs with Load more. They draw CILogic's
 // values; words and tones are decided there.
 import Charts
 import SwiftUI

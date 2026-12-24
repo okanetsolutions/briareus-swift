@@ -12,7 +12,7 @@ final class ReviewOutcomeLogicTests: XCTestCase {
       "status":{"published":false,"state":"failure"},
       "security":{"policy":"required","result":"not_run","blocking":true,"reasons":[{"code":"security_not_run","effect":"incomplete","message":"Not run"}]},
       "approvals":{"enabled":true,"result":"pending","tier":"high","required":2,"valid":1,"missing":1,"explanation":"Needs two people."}},
-     "reviewRounds":{"limit":3,"used":3,"remaining":0,"limitReached":true,"continuations":1}}
+     "reviewRounds":{"used":3}}
     """#
 
     func testAnAnswerReadsEveryPart() throws {
@@ -29,8 +29,7 @@ final class ReviewOutcomeLogicTests: XCTestCase {
         XCTAssertEqual(approvals.required, 2); XCTAssertEqual(approvals.valid, 1); XCTAssertEqual(approvals.missing, 1)
         XCTAssertEqual(approvals.tier, "high"); XCTAssertEqual(approvals.explanation, "Needs two people.")
         let rounds = try XCTUnwrap(o.rounds)
-        XCTAssertEqual(rounds.limit, 3); XCTAssertEqual(rounds.used, 3); XCTAssertTrue(rounds.limitReached)
-        XCTAssertEqual(rounds.continuations, 1)
+        XCTAssertEqual(rounds.used, 3)
     }
 
     func testBlockingReasonsComeBeforeNotes() throws {
@@ -84,8 +83,6 @@ final class ReviewOutcomeLogicTests: XCTestCase {
         XCTAssertEqual(["passed", "failed", "incomplete", "not_run", "pending"].compactMap { security($0)?.tone }, [.ok, .danger, .warn, .warn, .running])
         XCTAssertEqual(ReviewApprovals(j(#"{"enabled":true,"result":"satisfied"}"#))?.tone, .ok)
         XCTAssertEqual(ReviewApprovals(j(#"{"enabled":true,"result":"pending"}"#))?.tone, .warn)
-        XCTAssertEqual(ReviewRounds(j(#"{"used":1,"limit":3}"#))?.tone, .muted)
-        XCTAssertNil(ReviewRounds(j(#"{"limit":3}"#)))
     }
 
     func testTheLinesTellApartWhatTheyRead() {
@@ -93,10 +90,8 @@ final class ReviewOutcomeLogicTests: XCTestCase {
         let required = ReviewSecurity(j(#"{"policy":"required","result":"failed"}"#))!.line
         XCTAssertNotEqual(required, ReviewSecurity(j(#"{"policy":"advisory","result":"failed"}"#))!.line)
         XCTAssertEqual(ReviewSecurity(j(#"{"policy":"advisory","result":"failed","blocking":true}"#))!.line, required)
-        // Rounds with a limit, without one, and with rounds granted past it each read differently.
-        let lines = [#"{"used":2,"limit":3}"#, #"{"used":2,"limit":0}"#, #"{"used":2,"limit":3,"continuations":1}"#]
-            .compactMap { ReviewRounds(j($0))?.line }
-        XCTAssertEqual(Set(lines).count, 3)
+        for used in [1, 4] { XCTAssertEqual(ReviewRounds(["used": JSON(used)])?.line.contains("\(used)"), true) }
+        XCTAssertNil(ReviewRounds([:]))
         // The approvals line names the tier only when there is one.
         let tiered = ReviewApprovals(j(#"{"enabled":true,"result":"pending","required":2,"valid":1,"tier":"high"}"#))!.line
         let untiered = ReviewApprovals(j(#"{"enabled":true,"result":"pending","required":2,"valid":1}"#))!.line
@@ -110,14 +105,12 @@ final class ReviewOutcomeLogicTests: XCTestCase {
         XCTAssertEqual(reasons[1].message, "Moved"); XCTAssertNotEqual(reasons[0].id, reasons[1].id)
     }
 
-    func testTheNotesFollowTheRoundsAndTheStatusWrite() throws {
-        func outcome(_ o: String, rounds: String = "null") throws -> ReviewOutcome {
-            try XCTUnwrap(ReviewOutcome(j(#"{"reviewOutcome":\#(o),"reviewRounds":\#(rounds)}"#)))
+    func testTheNotesFollowTheRevisionAndTheStatusWrite() throws {
+        func outcome(_ o: String) throws -> ReviewOutcome {
+            try XCTUnwrap(ReviewOutcome(j(#"{"reviewOutcome":\#(o)}"#)))
         }
-        // A stale outcome past the round limit says something else than one whose next review can still run.
-        let open = try outcome(#"{"outcome":"pending","stale":true}"#, rounds: #"{"used":1,"limit":3}"#)
-        let spent = try outcome(#"{"outcome":"incomplete","stale":true}"#, rounds: #"{"used":3,"limit":3,"limitReached":true}"#)
-        XCTAssertNotNil(open.staleNote); XCTAssertNotNil(spent.staleNote); XCTAssertNotEqual(open.staleNote, spent.staleNote)
+        XCTAssertNotNil(try outcome(#"{"outcome":"pending","stale":true}"#).staleNote)
+        XCTAssertNil(try outcome(#"{"outcome":"pending"}"#).staleNote)
         // An unpublished status: not yet, retried after a refusal, or refused for good, each with GitHub's reason.
         let notYet = try outcome(#"{"outcome":"passed","enforced":true,"status":{"published":false}}"#)
         let retried = try outcome(#"{"outcome":"passed","enforced":true,"status":{"published":false,"error":"Resource not accessible","retryAt":"2026-11-12T15:00:00Z"}}"#)

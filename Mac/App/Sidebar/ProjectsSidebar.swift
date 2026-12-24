@@ -46,13 +46,6 @@ enum SidebarCommon {
         guard RemoteRegistry.offered else { return nil }
         return { Navigator.main.show(.sshServers) }
     }
-
-    static func signOut() {
-        guard Dialogs.confirm("Sign out of this server?",
-                              "The device token and the saved conversations are removed from this computer. Revoke the token itself in web Settings.",
-                              continueLabel: "Sign out", destructive: true) else { return }
-        Store.shared.forget()
-    }
 }
 
 /// A sidebar screen: the strip held at the top, then the rows scrolling under it between the sidebar's 10px margins, over
@@ -69,7 +62,7 @@ struct SidebarScreenFrame<Content: View>: View {
                 .padding(.top, 10).padding(.bottom, 14)
             SidebarScroll { content() }
             SidebarFooter(sessions: sessions, settings: SidebarCommon.openSettings, sshServers: SidebarCommon.sshServers,
-                          signOut: SidebarCommon.signOut)
+                          signOut: SignOut.ask)
         }
     }
 }

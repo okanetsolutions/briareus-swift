@@ -83,11 +83,11 @@ enum Usage {
     static let activities: [(id: String, label: String)] = [
         ("chat", "💬 Chat"), ("preview", "▶ Run"), ("code-review", "⌕ Code review"),
         ("issue", "▶ Issue"), ("qa", "🔍 QA"), ("orchestrator", "🧭 Orchestrator"),
-        ("worker", "👷 Worker"), ("zeus", "⚡ Zeus"), ("analyst", "🔬 Analyst"),
+        ("worker", "👷 Worker"), ("analyst", "🔬 Analyst"),
         ("pr-body-summary", "✎ PR body summary"), ("test-sheet", "📋 Test sheet"),
         ("test-run", "🎬 Test run"), ("solve-conflicts", "🔀 Solve conflicts"),
         ("fix-checks", "🧪 Fix failing checks"), ("implement-feedback", "🛠 Implement feedback"),
-        ("custom-feedback", "✍ Give feedback"), ("delete-self-comments", "🧹 Delete my comments"),
+        ("delete-self-comments", "🧹 Delete my comments"),
     ]
     static func activityLabel(_ id: String?) -> String {
         guard let id, !id.isEmpty, id != "unknown" else { return "Unattributed" }

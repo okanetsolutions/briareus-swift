@@ -46,11 +46,15 @@ struct TranscriptColumn: View, Equatable {
             if let writeError {
                 DangerBox(bottom: 10) {
                     DangerText(writeError)
-                    SelectableText("The action may have completed. Check the latest conversation before trying again.",
-                                   font: SelectableFont.system(12), color: Theme.muted)
-                        .padding(.top, 4)
-                    Button("Refresh and check outcome") { model.refreshOutcome() }
-                        .dashButton(.bordered).disabled(loading || busy).padding(.top, 8)
+                    if uncertain {
+                        SelectableText("The action may have completed. Check the latest conversation before trying again.",
+                                       font: SelectableFont.system(12), color: Theme.muted)
+                            .padding(.top, 4)
+                        Button("Refresh and check outcome") { model.refreshOutcome() }
+                            .dashButton(.bordered).disabled(loading || busy).padding(.top, 8)
+                    } else {
+                        Button("Dismiss") { model.dismissWriteError() }.dashButton(.bordered).padding(.top, 8)
+                    }
                 }
                 .padding(.bottom, 12)
             }

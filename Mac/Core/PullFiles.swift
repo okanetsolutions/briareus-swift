@@ -78,6 +78,8 @@ struct PullFileList: Equatable, Sendable {
         guard let page = PullFilesPage(j) else { return nil }
         pr = page.pr; files = page.files; nextPage = page.nextPage; truncated = page.truncated
     }
+    /// The commit the files are listed at.
+    var headSha: String? { pr["headSha"].nonEmpty }
     var json: JSON {
         ["pr": pr, "files": .array(files.map(\.json)), "nextPage": nextPage.map { JSON($0) } ?? .null, "truncated": .bool(truncated)]
     }

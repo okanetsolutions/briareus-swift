@@ -1,8 +1,10 @@
-// A text block's inline Markdown with its image links drawn as previews in their place (Core's `Markdown.pieces`),
-// and the preview itself: the image fitted to the column, opening in a window of its own on a click (ImageViewer.swift).
+// A text block's inline Markdown with its image links drawn as previews and its video links as tiles in their place
+// (Core's `Markdown.pieces`), and the preview itself: the image fitted to the column, opening in a window of its own on a
+// click (ImageViewer.swift). The tile is in VideoViewer.swift.
 import SwiftUI
 
-/// A paragraph, list item or quote: selectable text, with each image link shown as a `MarkdownImage`.
+/// A paragraph, list item or quote: selectable text, with each image link shown as a `MarkdownImage` and each
+/// video link as a `MarkdownVideo`.
 struct InlineBlock: View {
     var source: String
     var size: MarkdownSize = .body
@@ -18,6 +20,8 @@ struct InlineBlock: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 case .image(let url, let alt):
                     MarkdownImage(url: url, alt: alt)
+                case .video(let url, let name):
+                    MarkdownVideo(url: url, name: name)
                 }
             }
         }
@@ -36,7 +40,7 @@ struct MarkdownImage: View {
         AsyncImage(url: URL(string: url)) { phase in
             switch phase {
             case .success(let image):
-                Button { ImageWindows.shared.open(image, url: url, alt: alt) } label: {
+                Button { open(image) } label: {
                     image.resizable().scaledToFit()
                         .frame(maxWidth: 480, maxHeight: 360, alignment: .leading)
                         .clipShape(RoundedRectangle(cornerRadius: BriareusRadius.lg))
@@ -53,5 +57,12 @@ struct MarkdownImage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// In a window of its own, as the preview already loaded it.
+    private func open(_ image: Image) {
+        MediaWindows.shared.open(url: url, title: alt.isEmpty ? (URL(string: url)?.lastPathComponent ?? "Image") : alt) { close in
+            ImageViewer(image: image, url: url, alt: alt, close: close)
+        }
     }
 }

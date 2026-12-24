@@ -210,6 +210,11 @@ final class Store: ObservableObject {
         guard let client, canManage, supports("upload") else { throw APIError.refused("This server does not take files with a message.") }
         return try await finish(client) { try await client.upload(name: name, bytes: bytes) }
     }
+    /// Publishes a file for a session, for whoever holds the link it answers.
+    func publish(session id: String, name: String, bytes: Data) async throws -> PublishedFile {
+        guard let client, canManage, supports("publish_file") else { throw APIError.refused("This token cannot perform that action.") }
+        return try await finish(client) { try await client.publish(session: id, name: name, bytes: bytes) }
+    }
 }
 
 /// The user-facing text of a failed request.

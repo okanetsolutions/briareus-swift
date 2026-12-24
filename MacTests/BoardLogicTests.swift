@@ -332,4 +332,36 @@ extension BoardLogicTests {
         XCTAssertNotEqual(boardReviewTabLabel(count: nil), boardReviewTabLabel(count: 3))
         XCTAssertTrue(boardReviewTabLabel(count: 3).contains("3"))
     }
+
+    // MARK: - The errands' buttons
+
+    private func action(_ id: String) -> BoardAction { BoardAction.offered(catalog: .null, pull: nil, failedChecks: 1).first { $0.id == id }! }
+
+    func testAnErrandsButtonFollowsItsStartAndTheReview() {
+        let running = Session.parseList(j(#"[{"id":"a","status":"running","activity":"review","startedOnPr":7}]"#))!
+        let runs = BoardPullRuns.byPull(running)[7]!
+        XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: BoardPullRuns()), .offer)
+        XCTAssertEqual(ErrandPill(action("review"), starting: true, runs: BoardPullRuns()), .starting)
+        XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: runs), .reviewing)
+        // Only the review waits for the one that runs.
+        XCTAssertEqual(ErrandPill(action("fix-checks"), starting: false, runs: runs), .offer)
+        XCTAssertEqual(ErrandPill(action("fix-checks"), starting: true, runs: runs), .starting)
+        XCTAssertNil(ErrandPill.offer.label)
+    }
+
+    func testOnlyAnActiveReviewCountsAsReviewing() {
+        let sessions = Session.parseList(j(#"""
+        [{"id":"a","status":"idle","activity":"review","startedOnPr":7},{"id":"b","status":"running","activity":"fix","startedOnPr":7}]
+        """#))!
+        XCTAssertFalse(BoardPullRuns(sessions, number: 7).reviewing)
+        XCTAssertEqual(BoardPullRuns.byPull(sessions)[7], BoardPullRuns(sessions, number: 7))
+    }
+
+    func testAStartedSessionJoinsTheListOnce() {
+        let sessions = Session.parseList(j(#"[{"id":"a","status":"idle"},{"id":"b","status":"idle"}]"#))!
+        let next = sessionsAdding(j(#"{"id":"a","status":"queued"}"#), to: sessions)
+        XCTAssertEqual(next.map(\.id), ["b", "a"])
+        XCTAssertEqual(next.last?.status, "queued")
+        XCTAssertEqual(sessionsAdding(.null, to: sessions), sessions)
+    }
 }

@@ -1,5 +1,6 @@
 // A project's Envoyer tab on its board (core /envoyer): the Envoyer accounts available to it, each account's Envoyer
-// projects, and a project's servers and recent deployments, with Deploy (its own branch, or one typed).
+// projects, and a project's servers and recent deployments, each opening its steps (EnvoyerDeploymentRow.swift), with Deploy
+// (its own branch, or one typed).
 import SwiftUI
 
 @MainActor
@@ -8,12 +9,16 @@ final class ProjectEnvoyerModel: ObservableObject {
     @Published private(set) var accounts: [JSON] = []
     @Published private(set) var projects: [JSON] = []
     @Published private(set) var servers: [JSON] = []
-    @Published private(set) var deployments: [JSON] = []
+    @Published private(set) var deployments: [EnvoyerDeploymentSummary] = []
     @Published var account: Int?
     @Published var project: Int?
     @Published private(set) var error: String?
     @Published private(set) var busy = false
     @Published private(set) var notice: String?
+    /// The deployment opened under its row, once read, and why it could not be.
+    @Published private(set) var opened: Int?
+    @Published private(set) var detail: EnvoyerDeployment?
+    @Published private(set) var detailError: String?
     private var loaded = false
 
     init(repo: String) { self.repo = repo }
@@ -55,8 +60,24 @@ final class ProjectEnvoyerModel: ObservableObject {
         let (sr, dr) = await (s, d)
         guard account == a, project == p else { return }  // the selection moved on while these were loading
         servers = sr.value?["servers"].items ?? []
-        deployments = dr.value?["deployments"].items ?? []
+        deployments = dr.value?["deployments"].items.map(EnvoyerDeploymentSummary.init) ?? []
         if let e = dr.error ?? sr.error { error = e.serverMessage } else { error = nil }
+    }
+    /// Opens a deployment's facts and steps under its row, or folds them.
+    func toggle(_ id: Int) {
+        detail = nil; detailError = nil
+        guard opened != id, let a = account, let p = project else { opened = nil; return }
+        opened = id
+        Task {
+            let r = await boardCall("envoyer_deployment", ["id": JSON(a), "project": JSON(p), "deployment": JSON(id), "repo": .string(repo)])
+            guard opened == id, account == a, project == p else { return }
+            switch r {
+            case .success(let v):
+                detail = EnvoyerDeployment(v["deployment"].isObject ? v["deployment"] : v)
+                if detail == nil { detailError = unexpectedResponse }
+            case .failure(let e): if e.kind != .cancelled { detailError = e.serverMessage }
+            }
+        }
     }
     func deploy() {
         guard let a = account, let p = project, Store.shared.supports("envoyer_deploy"), !busy else { return }
@@ -113,17 +134,7 @@ struct ProjectEnvoyerTab: View {
                 if model.project != nil {
                     Text("Deployments").font(Theme.bodySemibold)
                     if model.deployments.isEmpty { Text("None yet.").font(Theme.footnote).foregroundStyle(Theme.muted) }
-                    ForEach(Array(model.deployments.enumerated()), id: \.offset) { _, d in
-                        let status = d["status"].string ?? ""
-                        HStack(spacing: 8) {
-                            Text(status).font(Theme.caption2).foregroundStyle(status == "finished" ? Theme.ok : status == "failed" ? Theme.danger : Theme.muted).frame(width: 64, alignment: .leading)
-                            Text(String((d["commit_hash"].string ?? d["commitHash"].string ?? "").prefix(8))).font(Theme.monoSmall)
-                            Text(d["commit_message"].string ?? d["commitMessage"].string ?? "").font(Theme.footnote).lineLimit(1)
-                            Spacer()
-                            Text(d["commit_branch"].string ?? d["branch"].string ?? "").font(Theme.caption).foregroundStyle(Theme.muted)
-                            Text(d["created_at"].string ?? d["createdAt"].string ?? "").font(Theme.caption).foregroundStyle(Theme.muted)
-                        }
-                    }
+                    ForEach(Array(model.deployments.enumerated()), id: \.offset) { _, d in EnvoyerDeploymentRow(row: d, model: model) }
                 }
             }
             .frame(maxWidth: 900, alignment: .leading)

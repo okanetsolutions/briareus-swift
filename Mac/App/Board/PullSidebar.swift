@@ -15,21 +15,21 @@ struct PullSidebar: View {
         let projects = model.issueProjects.entries.map { (id: "projects", view: AnyView(PullProjectsItem(entries: $0, account: account))) }
         var items: [(id: String, view: AnyView)] = []
         if !model.actions.isEmpty { items.append(("actions", AnyView(actions(row)))) }
-        if !model.pr.isNull { items.append(("checks", AnyView(checks))); items.append(("reviewers", AnyView(reviewers(row)))) }
+        if !model.pr.isNull { items.append(("checks", AnyView(PullChecksItem(repo: model.repo, number: model.number, record: model.record, refreshes: model.refreshes)))); items.append(("reviewers", AnyView(reviewers(row)))) }
         if let row {
-            items.append(("assignees", AnyView(section("Assignees") {
+            items.append(("assignees", AnyView(SidebarSection("Assignees") {
                 if row.assignees.isEmpty { Text("No one").font(Theme.caption).foregroundStyle(Theme.muted) }
                 ForEach(row.assignees, id: \.self) { Text($0).font(Theme.footnoteSemibold).foregroundStyle(Theme.ink).lineLimit(1) }
                 if model.canEdit { editButton("Edit assignees ▾") { model.editAssignees() } }
             })))
-            items.append(("labels", AnyView(section("Labels") {
+            items.append(("labels", AnyView(SidebarSection("Labels") {
                 if row.labels.isEmpty { Text("None yet").font(Theme.caption).foregroundStyle(Theme.muted) }
                 else { LabelChips(labels: row.labels, background: Theme.canvas) }
                 if model.canEdit { editButton("Edit labels…") { model.editLabels() } }
             })))
             if let projects { items.append(projects) }
             if let milestone = row.raw["milestone"].string {
-                items.append(("milestone", AnyView(section("Milestone") { Text(milestone).font(Theme.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) })))
+                items.append(("milestone", AnyView(SidebarSection("Milestone") { Text(milestone).font(Theme.footnote).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) })))
             }
         }
         if row == nil, let projects { items.append(projects) }
@@ -45,15 +45,6 @@ struct PullSidebar: View {
         }
     }
 
-    /// `.discussion-sidebar-item`: a small heading over its contents.
-    private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(Theme.captionSemibold).foregroundStyle(Theme.muted).lineLimit(1).padding(.bottom, 8)
-            VStack(alignment: .leading, spacing: 4) { content() }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     /// The edit button under the assignees or labels.
     private func editButton(_ title: String, _ action: @escaping () -> Void) -> some View {
         Button(title, action: action).dashButton(.bordered).disabled(model.editing).padding(.top, 4)
@@ -61,7 +52,7 @@ struct PullSidebar: View {
 
     /// The errands as the sidebar's first item: one full-width button per action, the one the state asks for filled.
     private func actions(_ row: PullSummary?) -> some View {
-        section(model.busy ? "Actions · starting…" : "Actions") {
+        SidebarSection(model.busy ? "Actions · starting…" : "Actions") {
             VStack(spacing: 6) {
                 ForEach(model.actions, id: \.id) { a in
                     let kind: ButtonKind = a.isSuggested(for: row) ? .prominent : a.isDestructive ? .destructive : .bordered
@@ -71,17 +62,6 @@ struct PullSidebar: View {
             }
             Text("Uses the provider and model configured for this project. These actions run paid agents and may write to GitHub.")
                 .font(Theme.caption).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
-        }
-    }
-
-    /// The checks as counts only.
-    private var checks: some View {
-        let checks = model.pr["checks"]
-        return section("Checks") {
-            if checks["runs"].count == 0 { Text("No checks reported").font(Theme.caption).foregroundStyle(Theme.muted) }
-            else {
-                CheckCounts(passed: checks["passed"].int32 ?? 0, pending: checks["pending"].int32 ?? 0, failed: checks["failed"].int32 ?? 0)
-            }
         }
     }
 
@@ -99,7 +79,7 @@ struct PullSidebar: View {
         let requested = (row?.reviewers ?? []).filter { r in
             r.state == "requested" && !reviews.contains { foldEqual($0["user"].string, r.user) }
         }
-        return section("Reviewers") {
+        return SidebarSection("Reviewers") {
             ForEach(Array(reviews.enumerated()), id: \.offset) { _, review in
                 let user = review["user"].string ?? "Reviewer"
                 let st = ReviewStatus(decision: nil, reviews: .array([review]))
@@ -118,7 +98,7 @@ struct PullSidebar: View {
     }
 
     private func development(_ issues: [BoardLink]) -> some View {
-        section("Development") {
+        SidebarSection("Development") {
             Text("Successfully merging this pull request may close these issues.").font(Theme.caption).foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true).padding(.bottom, 2)
             ForEach(Array(issues.enumerated()), id: \.offset) { _, link in

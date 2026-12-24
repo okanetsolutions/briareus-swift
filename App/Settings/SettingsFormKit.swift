@@ -208,7 +208,7 @@ struct SettingsTextRow<FocusKey: Hashable>: View {
         } else {
             HStack {
                 TextField(def.cue ?? "", text: $text)
-                    .keyboardType(def.kind == .number ? (def.key == "workerBudgetUsd" ? .decimalPad : .numberPad) : def.kind == .board ? .URL : .default)
+                    .keyboardType(def.kind == .number ? .numberPad : def.kind == .board ? .URL : .default)
                     .textInputAutocapitalization(literal ? .never : .sentences)
                     .autocorrectionDisabled(literal)
                     .submitLabel(onSubmit != nil ? .go : .done)

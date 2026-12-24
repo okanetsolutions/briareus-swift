@@ -36,6 +36,8 @@ final class ProjectFilesModel: ObservableObject {
     /// Go to File's query; while it holds anything, its matches stand in for the tree.
     @Published var query = ""
     private var reading: Task<Void, Never>?
+    /// The server's tree was read, not only the one saved from the last visit.
+    private var treeRead = false
     private var gen = 0
 
     enum IndexState {
@@ -77,8 +79,11 @@ final class ProjectFilesModel: ObservableObject {
 
     /// Reads the tree once, and the branches for the picker.
     func load() {
-        if tree != nil || reading != nil { return }
+        if treeRead || reading != nil { return }
+        // A file still on its way when the first read failed: its answer is dropped by this one, so it is asked for again.
+        files = files.filter { if case .loading = $0.value { return false } else { return true } }
         read()
+        if let active { readFile(active) }
     }
     func refresh() {
         files = [:]
@@ -101,6 +106,9 @@ final class ProjectFilesModel: ObservableObject {
         let gen = gen
         loading = true
         error = nil
+        // The tree as last read shows at once; its files are pinned to its own commit, so they open meanwhile.
+        let key = "repo-tree:\(repo):\(branch ?? "")"
+        if tree == nil { tree = Store.shared.cache.value(key).flatMap(RepoTree.init) }
         reading = Task { [weak self] in
             guard let self else { return }
             if self.branches.isEmpty, Store.shared.supports("branches"),
@@ -119,7 +127,10 @@ final class ProjectFilesModel: ObservableObject {
                 else if r.value != nil { self.error = "The server sent a tree this app cannot read." }
                 return
             }
-            self.tree = tree
+            Store.shared.cache.store(v, key)
+            // A file still on its way from the saved tree's commit is dropped with those already open.
+            if self.tree?.sha != tree.sha { self.files = [:]; self.gen += 1 }
+            self.tree = tree; self.treeRead = true
             self.expanded = self.expanded.filter { tree.entries[$0]?.folder == true }
             // Tabs whose file this branch does not have close; the others read again.
             self.tabs = self.tabs.filter { tree.entries[$0]?.folder == false }
@@ -324,11 +335,11 @@ final class ProjectFilesModel: ObservableObject {
 
 struct ProjectFilesTab: View {
     @ObservedObject var model: ProjectFilesModel
-    @FocusState private var searching: Bool
     @State private var hoveredMatch: Int?
     /// The tree's share of the tab's width, 30% until the divider is dragged (and then as it was left).
     @AppStorage("filesTreeFraction") private var treeFraction = 0.3
     @State private var dragStart: CGFloat?
+    @FocusState private var searching: Bool
 
     var body: some View {
         GeometryReader { g in
@@ -370,22 +381,12 @@ struct ProjectFilesTab: View {
     private var projectPane: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(Theme.muted)
-                TextField("Filter files", text: $model.query)
-                    .textFieldStyle(.plain).font(Theme.footnote)
-                    .focused($searching)
-                    .onSubmit { if let first = model.matches.first { pick(first) } }
-                    .onExitCommand { model.query = ""; searching = false }
-                if !model.query.isEmpty {
-                    Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 11)) }
-                        .buttonStyle(.plain).foregroundStyle(Theme.muted)
-                }
+                SearchField("Filter files", text: $model.query, focused: $searching) { if let first = model.matches.first { pick(first) } }
+                if let tree = model.tree { RepoArchiveButton(repo: model.repo, ref: tree.sha ?? tree.ref) }
                 Button { model.collapseAll() } label: { Image(systemName: "rectangle.compress.vertical").font(.system(size: 11)) }
                     .buttonStyle(.plain).foregroundStyle(Theme.muted).help("Collapse all folders")
                     .disabled(model.expanded.isEmpty)
             }
-            .padding(.horizontal, 8).frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Theme.field))
             .padding(.trailing, 10).padding(.bottom, 8)
 
             if let e = model.error { Notice(message: e).padding(.trailing, 10).padding(.bottom, 8) }
@@ -487,8 +488,7 @@ struct ProjectFilesTab: View {
     }
 
     private func pick(_ path: String) {
-        model.query = ""
-        searching = false
+        model.query = ""; searching = false
         model.open(path)
         model.reveal(path)
     }

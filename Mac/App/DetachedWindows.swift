@@ -77,9 +77,11 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
             .frame(minWidth: 420, minHeight: 360).noWritingTools())
     }
 
-    /// The window's page, as it is, goes back to the main window's detail, and the window closes.
+    /// The window's page, as it is, goes back to the main window's detail, and the window closes. A form with unsaved
+    /// changes asks first, the window's own before the one it would replace: refusing either leaves both as they are.
     func dock(_ nav: Navigator) {
-        guard let i = entries.firstIndex(where: { $0.navigator === nav }) else { return }
+        guard nav.formsAgree(), Navigator.main.formsAgree(),
+              let i = entries.firstIndex(where: { $0.navigator === nav }) else { return }
         let w = entries[i].window, stack = nav.stack, panel = nav.panelSession
         entries.remove(at: i)
         w.contentView = nil
@@ -100,6 +102,11 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
 
     /// Signing out: every window goes.
     func closeAll() { for e in entries { e.window.close() } }
+
+    /// Closing the window drops its page, so a form there with unsaved changes asks first.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        entries.first { $0.window === sender }?.navigator.formsAgree() ?? true
+    }
 
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NSWindow, let i = entries.firstIndex(where: { $0.window === w }) else { return }

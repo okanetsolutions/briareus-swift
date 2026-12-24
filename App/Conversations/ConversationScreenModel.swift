@@ -42,6 +42,8 @@ final class ConversationScreenModel: ObservableObject {
     var paused = false
 
     private var restored = false, unsaved = false, retimed = false, pendingFull = false
+    /// Each write's start and end, which tell a read begun before one from a read that says how it went.
+    private var writes = WriteMarks()
 
     let draft = ComposerDraft()
     let files = ComposerFiles(call: "message")
@@ -168,19 +170,21 @@ final class ConversationScreenModel: ObservableObject {
 
     func mutate(_ name: String, _ extra: JSON = [:]) {
         if busy || uncertain { return }
-        busy = true; writeError = nil
+        busy = true; writeError = nil; writes.begin()
         var args: JSON = ["sessionId": .string(id)]
         args.merge(extra)
         Task {
-            do { try await Store.shared.call(name, args) } catch {
-                busy = false
+            do {
+                guard confirmsWrite(name, session: id, try await Store.shared.call(name, args)) else { throw APIError(.nonJSON) }
+            } catch {
+                busy = false; writes.end()
                 if error.isCancellation { return }
                 writeError = errorText(error)
                 // A refusal changed nothing; anything else may have.
                 if !((error as? APIError)?.isRefusal ?? false) { uncertain = true }
                 return
             }
-            busy = false
+            busy = false; writes.end()
             let feed = repo.map { Store.shared.feed($0) }
             switch name {
             case "message":
@@ -213,10 +217,16 @@ final class ConversationScreenModel: ObservableObject {
         mutate("message", extra)
     }
 
-    func refreshOutcome() {
+    /// Everything again, as the user asked. Only such a read, once it succeeds, lifts the block an uncertain write left:
+    /// one begun before the write, or that failed, says nothing about it.
+    func reload() async {
+        // A cancelled task no longer sleeps: it leaves rather than spin here while the read it waits for needs the thread.
+        while loading { do { try await Task.sleep(for: .milliseconds(50)) } catch { return } }
+        let mark = writes.mark
+        guard await refresh(full: true) == nil, writes.holds(mark) else { return }
         uncertain = false; writeError = nil
-        Task { await refresh(full: false) }
     }
+    func refreshOutcome() { Task { await reload() } }
 
     func toggle(_ seq: Int) {
         if expanded.contains(seq) { expanded.remove(seq) } else { expanded.insert(seq) }

@@ -17,7 +17,7 @@ struct SSHServerSettingsScreen: View {
     init(row: JSON?, defaults: JSON?) {
         self.row = row
         self.defaults = defaults
-        _model = StateObject(wrappedValue: SSHServerFormModel(row: row, defaults: defaults))
+        _model = StateObject(wrappedValue: SSHServerFormModel.kept(row: row, defaults: defaults))
     }
 
     private var state: SSHServerFormState { model.state }

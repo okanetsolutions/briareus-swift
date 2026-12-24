@@ -52,22 +52,14 @@ final class RouteQueryTests: XCTestCase {
     }
 
     func testARefusalCarriesTheServersCode() async throws {
-        let rec = Recorder(response: #"{"error":"Out of rounds.","code":"review_round_limit","reviewRounds":{"used":3}}"#, status: 409)
+        let rec = Recorder(response: #"{"error":"Being reviewed.","code":"review_round_in_progress","reviewRounds":{"used":3}}"#, status: 409)
         let client = try APIClient(address: ServerAddress("https://example.com")!, token: "brm_" + String(repeating: "a", count: 43), transport: rec)
         do {
             _ = try await client.call("action", ["repo": "o/r", "action": "review", "prNumber": 9])
             XCTFail("a 409 is thrown")
         } catch let e as APIError {
-            XCTAssertEqual(e.status, 409); XCTAssertEqual(e.code, "review_round_limit"); XCTAssertEqual(e.message, "Out of rounds.")
-            XCTAssertTrue(e.isReviewRoundLimit)
+            XCTAssertEqual(e.status, 409); XCTAssertEqual(e.code, "review_round_in_progress"); XCTAssertEqual(e.message, "Being reviewed.")
         }
-    }
-
-    func testOnlyTheRoundLimitRefusalOffersAnotherRound() {
-        XCTAssertTrue(APIError(.http, status: 409, code: "review_round_limit").isReviewRoundLimit)
-        XCTAssertFalse(APIError(.http, status: 409, code: "review_round_in_progress").isReviewRoundLimit)
-        XCTAssertFalse(APIError(.http, status: 409).isReviewRoundLimit)
-        XCTAssertFalse(APIError(.http, status: 400, code: "review_round_limit").isReviewRoundLimit)
     }
 
     func testAWritesQueryArgumentsGoInItsAddress() async throws {
@@ -77,5 +69,13 @@ final class RouteQueryTests: XCTestCase {
         XCTAssertEqual(rec.url?.absoluteString, "https://example.com/api/v1/deployments/dispatch?repo=o%2Fr")
         let body = JSON.parse(String(decoding: rec.body ?? Data(), as: UTF8.self))!
         XCTAssertEqual(body["planId"].string, "p1"); XCTAssertTrue(body["repo"].isNull)
+    }
+
+    func testAHomeActionSendsTheTypedObjectAsItsBody() async throws {
+        let rec = Recorder(response: #"{"entities":[]}"#)
+        let client = try APIClient(address: ServerAddress("https://example.com")!, token: "brm_" + String(repeating: "a", count: 43), transport: rec)
+        _ = try await client.call("home_assistant_action", ["domain": "light", "service": "turn_on", "returnResponse": 1, "data": ["domain": "x"]])
+        XCTAssertEqual(rec.url?.absoluteString, "https://example.com/api/v1/home-assistant/services/light/turn_on?returnResponse=1")
+        XCTAssertEqual(rec.body.flatMap { JSON.parse($0) }, ["domain": "x"])
     }
 }

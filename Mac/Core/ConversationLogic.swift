@@ -76,6 +76,13 @@ func prepClosed(_ e: Event) -> Bool {
 /// A log line as the transcript shows it: a command with `$ ` before it.
 func logLineText(_ e: Event) -> String { e.kind == "cmd" ? "$ \(e.text ?? "")" : (e.text ?? "") }
 
+/// The line under what a side question (/btw) was answered: that it is a side answer, or that there is none, what it cost
+/// and how long it took.
+func sideAnswerLine(_ e: Event) -> String {
+    [e.isError == true ? "no side answer" : "side answer", e.costUsd.map { String(format: "$%.4f", $0) },
+     e.durationMs.map { "\(Int(($0 / 1000).rounded()))s" }].compactMap { $0 }.joined(separator: " \u{00B7} ")
+}
+
 /// What the transcript lays out: workspace preparation folded into one block per turn, each run of tool calls into another,
 /// and the visible events between them.
 enum TranscriptBlock: Equatable, Sendable {
@@ -484,4 +491,15 @@ struct TranscriptFind: Equatable, Sendable {
         guard !matches.isEmpty else { return }
         current = (current + (backward ? matches.count - 1 : 1)) % matches.count
     }
+}
+
+// MARK: - Writes whose outcome is unknown
+
+/// The project's newest conversations, for whoever started one and never heard back: it is among them if it was made.
+func recentStarts(_ sessions: [Session], repo: String) -> [Session] {
+    Array(sessions.filter { $0.repo == repo }.sorted { ($0.raw["createdAt"].string ?? "") > ($1.raw["createdAt"].string ?? "") }.prefix(5))
+}
+/// Whether the answer to a write to session `id` says it went through: a message's carries that session.
+func confirmsWrite(_ operation: String, session id: String, _ answer: JSON) -> Bool {
+    operation != "message" || Session(answer["session"])?.id == id
 }

@@ -72,6 +72,11 @@ struct StatusScreen: View {
                 Navigator.shared.push(.ciStats)
             })
         }
+        if SecurityModel.offered {
+            buttons.append(HeaderButton(glyph: "lock.shield", label: "Security", tip: "The security review of your open pull requests") {
+                Navigator.shared.push(.security)
+            })
+        }
         if store.supports("server_stats") {
             buttons.append(HeaderButton(glyph: "gauge.with.dots.needle.33percent", label: "\u{25A4} Server", tip: "The server's CPU, memory and disks") {
                 Navigator.shared.push(.serverStats)

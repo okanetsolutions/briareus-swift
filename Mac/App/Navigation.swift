@@ -37,8 +37,8 @@ final class Navigator: ObservableObject {
     /// The window is below the Windows client's `lg` breakpoint, one column at a time (set by the main window).
     var isNarrow = false
 
-    /// A form with unsaved changes registers here; it answers whether another screen may replace it (asking first).
-    var leaveGuard: (() -> Bool)?
+    /// The forms with unsaved changes, by the page each is on: each answers whether that page may go (asking first).
+    private var leaveGuards: [(page: String, mayLeave: @MainActor () -> Bool)] = []
 
     var root: Screen { stack.first ?? .placeholder }
     var top: Screen { stack.last ?? .placeholder }
@@ -47,10 +47,26 @@ final class Navigator: ObservableObject {
     /// The row the sidebar highlights: the detail pane's root screen id.
     var selectedID: String? { root == .placeholder ? nil : root.id }
 
-    private func mayLeave() -> Bool {
-        guard let leaveGuard else { return true }
-        if leaveGuard() { self.leaveGuard = nil; return true }
-        return false
+    /// A form registers here whenever it holds unsaved changes, in place of what its page registered before.
+    func guardLeaving(_ mayLeave: @escaping @MainActor () -> Bool) {
+        leaveGuards.removeAll { $0.page == top.id }
+        leaveGuards.append((top.id, mayLeave))
+    }
+    /// Asks the forms on the pages above the first `staying`, the last one opened first, whether they may go. They stay
+    /// registered, for a move another window may still refuse.
+    func formsAgree(staying count: Int = 0) -> Bool {
+        let staying = stack.prefix(count).map(\.id)
+        for form in leaveGuards.reversed() where !staying.contains(form.page) {
+            guard form.mayLeave() else { return false }
+        }
+        return true
+    }
+    /// Asks them for pages that go now, and forgets those forms once they all agree.
+    private func mayLeave(staying count: Int = 0) -> Bool {
+        guard formsAgree(staying: count) else { return false }
+        let staying = stack.prefix(count).map(\.id)
+        leaveGuards.removeAll { !staying.contains($0.page) }
+        return true
     }
 
     /// Shows a screen as the detail pane's root, unless one with the same id already is. A page already in another window
@@ -58,7 +74,7 @@ final class Navigator: ObservableObject {
     func show(_ screen: Screen) {
         if stack.count == 1 && root == screen { narrowShowsDetail = true; return }
         if DetachedWindows.shared.bringForward(screen, from: self) { return }
-        guard mayLeave() else { return }
+        guard mayLeave(staying: root == screen ? 1 : 0) else { return }
         panelSession = nil
         if !detached { BrowserDock.shared.detailChanged(to: screen) }
         stack = [screen]
@@ -74,9 +90,10 @@ final class Navigator: ObservableObject {
         narrowShowsDetail = false
         DetachedWindows.shared.open(moved, panel: panel)
     }
-    /// The main window takes a popped-out page back, as it is.
+    /// The main window takes a popped-out page back, as it is, once the forms of both agreed (DetachedWindows.dock).
     func adopt(_ moved: [Screen], panel: JSON?) {
-        guard !detached, mayLeave() else { return }
+        guard !detached else { return }
+        leaveGuards = []
         BrowserDock.shared.detailChanged(to: moved.first ?? .placeholder)
         stack = moved.isEmpty ? [.placeholder] : moved
         panelSession = panel
@@ -84,7 +101,7 @@ final class Navigator: ObservableObject {
     }
     /// Back to the page at the bottom of the stack.
     func popToRoot() {
-        guard stack.count > 1, mayLeave() else { narrowShowsDetail = true; return }
+        guard stack.count > 1, mayLeave(staying: 1) else { narrowShowsDetail = true; return }
         if top.id.hasPrefix("conversation:") { panelSession = nil }
         stack = [root]
     }
@@ -96,7 +113,7 @@ final class Navigator: ObservableObject {
     func pop() {
         if stack.count > 1 {
             // A pushed form with unsaved changes (⚡ Webhook, ✉ Mail wake) asks first.
-            guard mayLeave() else { return }
+            guard mayLeave(staying: stack.count - 1) else { return }
             if top.id.hasPrefix("conversation:") { panelSession = nil }
             stack.removeLast()
         } else { narrowShowsDetail = false }
@@ -118,11 +135,11 @@ final class Navigator: ObservableObject {
     }
     /// Signing out or a revoked token: everything goes.
     func reset() {
-        leaveGuard = nil
+        leaveGuards = []
         panelSession = nil
         BrowserDock.shared.reset()
         DetachedWindows.shared.closeAll()
-        ImageWindows.shared.closeAll()
+        MediaWindows.shared.closeAll()
         stack = [.placeholder]
         sidebarMode = .projects
         narrowShowsDetail = false

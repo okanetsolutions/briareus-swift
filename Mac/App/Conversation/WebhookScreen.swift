@@ -52,12 +52,8 @@ final class WebhookModel: ObservableObject {
         if !dirty { dirty = true }
         guardLeaving { [weak self] in self?.canLeave() ?? true }
     }
-    func canLeave() -> Bool {
-        guard dirty else { return true }
-        let leave = confirmDiscard("The webhook's settings have not been saved.")
-        if leave { dirty = false }
-        return leave
-    }
+    /// Only asks: the page stays, its edits still unsaved, when another form under it is kept.
+    func canLeave() -> Bool { !dirty || confirmDiscard("The webhook's settings have not been saved.") }
 
     func binding(_ f: WebhookField) -> Binding<String> {
         Binding(get: { self.texts[f] ?? "" }, set: { v in

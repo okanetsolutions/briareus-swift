@@ -22,7 +22,10 @@ struct PullCodeReviewsTab: View {
             ForEach(model.reviews) { review in
                 CodeReviewCard(review: review, model: model, openSession: openSession)
             }
+            CodeReviewDecisionsCard(model: model)
         }
+        // A review that ended or a verdict saved may have settled a claim.
+        .task(id: model.reviews) { await model.loadDecisions() }
     }
 }
 
@@ -54,6 +57,7 @@ private struct CodeReviewCard: View {
             if let summary = review.summary {
                 MarkdownView(source: visibleMarkdown(summary), size: .footnote).padding(.top, 10)
             }
+            if let security = review.security { ReviewSecuritySection(security: security).padding(.top, 10) }
             if !review.findings.isEmpty {
                 BoardRule().padding(.vertical, 10)
                 CodeReviewFindingList(review: review, model: model)
@@ -104,17 +108,11 @@ private struct CodeReviewFindingRow: View {
     @State private var open = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Button { open.toggle() } label: { heading.contentShape(Rectangle()) }
-                .buttonStyle(.plain).handCursor()
-                .accessibilityLabel("\(finding.title), \(open ? "collapse" : "expand")")
-            if open { details.padding(.leading, 22) }
-        }
+        FoldSection(open: $open, name: finding.title) { heading } content: { details }
     }
 
     private var heading: some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: open ? "chevron.down" : "chevron.right").font(Theme.caption2).foregroundStyle(Theme.muted).frame(width: 16)
             Badge(text: finding.severityLabel, color: Theme.color(finding.severityTone))
             if let verdict = finding.verdict {
                 Badge(text: verdict.title, color: Theme.color(verdict.tone))

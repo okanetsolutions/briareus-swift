@@ -28,7 +28,7 @@ struct SessionPanel: View {
     @MainActor
     static func wanted(_ session: Session) -> Bool {
         if session.pullNumber != nil && session.repo != nil && Store.shared.supports("pull") { return true }
-        if Store.shared.isAdmin && Store.shared.supports("task") { return true }
+        if Store.shared.supports("task") { return true }
         let raw = session.raw
         return sessionContextSize(raw) != nil || sessionUsageRowsPresent(raw) || compactShown(raw) || autoCompactShown(raw) || instructionsShown(raw)
     }
@@ -47,7 +47,7 @@ struct SessionPanel: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let pull { prSection(pull) }
                 usageSection(afterPR: pull != nil)
-                if store.isAdmin && store.supports("task"), let id = record.raw["id"].string {
+                if store.supports("task"), let id = record.raw["id"].string {
                     TaskHistorySection(sessionID: id).id(id).padding(.top, 14)
                 }
             }

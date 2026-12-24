@@ -65,10 +65,9 @@ extension Session {
     var sidebarState: String { status == "idle" && raw["awaitingAnswer"].is(true) ? "waiting" : status }
     /// How long ago it was created, "" without a date.
     var sidebarAge: String { boardDateParse(raw["createdAt"].string).map { formatRelative($0) } ?? "" }
-    /// The branch chip: an orchestrator's ⚡ zeus or 🧭 orchestrator in place of the branch.
+    /// The branch chip: an orchestrator's 🧭 orchestrator in place of the branch.
     var sidebarBranch: String {
-        if raw["orchestrator"].is(true) || raw["zeus"].is(true) { return raw["zeus"].is(true) ? "⚡ zeus" : "🧭 orchestrator" }
-        return raw["branch"].nonEmpty ?? ""
+        raw["orchestrator"].is(true) ? "🧭 orchestrator" : raw["branch"].nonEmpty ?? ""
     }
     /// The pull request's state for its mark: open, draft, merged or closed; nil without one.
     var sidebarPRState: String? {

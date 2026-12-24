@@ -21,11 +21,13 @@ final class BoardModel: ObservableObject {
         didSet { pullRuns = BoardPullRuns.byPull(runs) }
     }
     /// Run counts are shared by every row and rebuilt only when the sessions change.
-    private var pullRuns: [Int: BoardPullRuns] = [:]
+    private(set) var pullRuns: [Int: BoardPullRuns] = [:]
     @Published var syncedAt: Date?
     /// Bumped when a read is held by the cooldown, so the board reads once it is over.
     @Published var cooldownTick = 0
     @Published var pullFilter = BoardFilter()
+    /// What is typed over the pull requests, gone with the board.
+    @Published var pullQuery = ""
     @Published var issueFilter = BoardFilter()
     /// The issues past the 100 a board lists, read on Load more (BoardModel+IssuePages.swift, which is why these three
     /// are not private).
@@ -48,6 +50,8 @@ final class BoardModel: ObservableObject {
     /// User refreshes and post-merge reads show in-list progress until every fresh read finishes.
     @Published private var refreshCount = 0
     var refreshing: Bool { refreshCount > 0 }
+    /// Goes up with Refresh, so what a list's cards read on their own is read again too.
+    @Published private(set) var refreshes = 0
     var dialogOpen = false
     /// The Board tab's own state (ProjectBoardTab.swift).
     lazy var projectBoard = ProjectBoardModel(repo: repo)
@@ -159,6 +163,7 @@ final class BoardModel: ObservableObject {
         case .files: files.refresh()
         default:
             guard !refreshing else { return }
+            refreshes += 1
             uncertain = false; writeError = nil
             issueStatus.reset()
             resetIssuePages()
@@ -425,47 +430,19 @@ struct BoardScreen: View {
     @ViewBuilder private var lists: some View {
         BoardListFeedback(error: model.error, writeError: model.writeError, uncertain: model.uncertain,
                           loading: boardShowsLoading(loaded: model.loaded, refreshing: model.refreshing), loadingText: model.loadingText)
-        if model.tab == .review { reviewList } else { filteredLists }
+        switch model.tab {
+        case .pulls: BoardPullList(model: model)
+        case .review: BoardReviewList(model: model)
+        default: issueList
+        }
         // Every list ends with it, so any reader reaches it, a project with nothing open too.
         BoardGithubAccountBox(account: model.githubAccount)
     }
 
-    @ViewBuilder private var filteredLists: some View {
-        let filter = model.filter
-        let rows = model.rows
+    @ViewBuilder private var issueList: some View {
+        let filter = model.filter, rows = model.rows
         let shown = rows.filter { filter.passes($0) }.count
-        if filter.isOn {
-            HStack {
-                Text(verbatim: "Showing \(shown) of \(rows.count)").font(Theme.caption).foregroundStyle(Theme.muted)
-                Spacer(minLength: 8)
-                Button("Clear filters") { model.clearFilters() }.buttonStyle(.plain).font(Theme.caption).foregroundStyle(Theme.accent).handCursor()
-            }
-            .frame(height: 20).padding(.bottom, 8)
-        }
-        if model.tab == .pulls { pullList(filter: filter, shown: shown) } else { BoardIssueList(model: model, filter: filter, shown: shown) }
-    }
-
-    /// The pull requests waiting on the user's review: labelled requires-dev-review and not theirs, stacked or not,
-    /// or labelled feedback-implemented on one they review.
-    @ViewBuilder private var reviewList: some View {
-        let shown = model.reviewPulls
-        ForEach(shown, id: \.number) { pull in
-            BoardPullListRow(model: model, pull: pull, stack: model.stack(of: pull)) { model.openPull(pull) }
-            .padding(.bottom, 8)
-        }
-        if !boardShowsLoading(loaded: model.loaded, refreshing: model.refreshing) && shown.isEmpty && model.error == nil {
-            Text(model.reviewer == nil ? "Set your GitHub login to see the pull requests waiting on your review." : "Nothing is waiting on your review.")
-                .font(Theme.footnote).foregroundStyle(Theme.muted)
-        }
-    }
-
-    @ViewBuilder private func pullList(filter: BoardFilter, shown: Int) -> some View {
-        ForEach(model.pulls.filter { filter.passes(BoardRow($0)) }, id: \.number) { pull in
-            BoardPullListRow(model: model, pull: pull, stack: model.stack(of: pull)) { model.openPull(pull) }
-            .padding(.bottom, 8)
-        }
-        if !boardShowsLoading(loaded: model.loaded, refreshing: model.refreshing) && shown == 0 && model.error == nil {
-            Text(model.pulls.isEmpty ? "No open pull requests." : "No pull requests match the filters.").font(Theme.footnote).foregroundStyle(Theme.muted)
-        }
+        if filter.isOn { BoardNarrowedLine(text: "Showing \(shown) of \(rows.count)") { model.clearFilters() } }
+        BoardIssueList(model: model, filter: filter, shown: shown)
     }
 }
