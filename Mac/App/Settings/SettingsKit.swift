@@ -26,7 +26,6 @@ final class SettingsModel: ObservableObject {
     @Published var forge = Section()
     @Published var slack = Section()
     @Published var mcp = Section()
-    @Published var envoyer = Section()
     /// A Move up or Move down is on its way.
     @Published private(set) var ordering = false
 
@@ -56,9 +55,6 @@ final class SettingsModel: ObservableObject {
         center.addObserver(forName: .mcpServersChanged, object: nil, queue: .main) { _ in
             Task { @MainActor in SettingsModel.shared.loadMcp() }
         }
-        center.addObserver(forName: .envoyerAccountsChanged, object: nil, queue: .main) { _ in
-            Task { @MainActor in SettingsModel.shared.loadEnvoyer() }
-        }
         // Each time the sidebar turns into the settings page, it reads everything afresh, as a new settings screen does.
         modeWatch = Navigator.main.$sidebarMode.removeDuplicates().sink { mode in
             guard mode == .settings else { return }
@@ -69,12 +65,12 @@ final class SettingsModel: ObservableObject {
     /// The settings page opening: everything is read afresh, as a new settings screen does.
     func start() {
         reader.cancelAll()
-        projects = Section(); providers = Section(); ssh = Section(); forge = Section(); slack = Section(); mcp = Section(); envoyer = Section(); GithubAccountsModel.shared.reset()
+        projects = Section(); providers = Section(); ssh = Section(); forge = Section(); slack = Section(); mcp = Section(); GithubAccountsModel.shared.reset()
         ordering = false
         openFirstProvider = false
         refresh()
     }
-    func refresh() { loadProjects(); loadSSH(); loadProviders(); loadForge(); loadSlack(); loadMcp(); loadEnvoyer(); GithubAccountsModel.shared.load() }
+    func refresh() { loadProjects(); loadSSH(); loadProviders(); loadForge(); loadSlack(); loadMcp(); GithubAccountsModel.shared.load() }
 
     private func load(_ section: ReferenceWritableKeyPath<SettingsModel, Section>, _ call: String, _ listKey: String, done: @escaping () -> Void = {}) {
         reader.read(call, listKey, update: { [weak self] change in if let self { change(&self[keyPath: section]) } }, done: done)
@@ -93,7 +89,6 @@ final class SettingsModel: ObservableObject {
     /// The open Slack form marks the projects another workspace already serves from this list.
     func loadSlack() { load(\.slack, "settings_slack_workspaces", "workspaces") }
     func loadMcp() { load(\.mcp, "settings_mcp_servers", "servers") }
-    func loadEnvoyer() { load(\.envoyer, "settings_envoyer_accounts", "accounts") }
     func loadProviders() {
         load(\.providers, "settings_providers", "providers") { [weak self] in
             // After a delete the first provider left opens in its place, as a project's delete opens the first project left.
@@ -108,7 +103,7 @@ final class SettingsModel: ObservableObject {
     static func isSettingsScreen(_ screen: Screen) -> Bool {
         switch screen {
         case .projectSettings, .providerSettings, .sshServerSettings, .forgeAccountSettings, .slackWorkspaceSettings,
-             .mcpServerSettings, .envoyerAccountSettings: return true
+             .mcpServerSettings: return true
         case .githubAccountSettings, .mailSettings, .serverSettings, .templatesSettings, .personalConnection, .sharing, .smartHome, .sshMonitoring: return true
         default: return false
         }

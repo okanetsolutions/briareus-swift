@@ -336,6 +336,13 @@ final class ClientUpdatesTests: XCTestCase {
         let removed = try SharingUpdate(["kind": "project", "id": "5", "userIds": []], kind: .project, resourceID: "5", previous: update.shares)
         XCTAssertTrue(ShareKind.project.members(removed.shares, resourceID: "5").isEmpty)
         XCTAssertEqual(removed.shares.count, 2)
+        // A server may list a kind this client does not offer: the rest still reads, and a save leaves its grants alone.
+        let unknown: JSON = ["kind": "unknownKind", "id": "5", "userId": 9]
+        let listed = JSON.array(previous.items + [unknown])
+        let snapshot = try SharingSnapshot(people: ["users": []], grants: ["shares": listed], records: ["projects": [["id": 5, "repo": "o/r"]]], kind: .project)
+        XCTAssertEqual(ShareKind.project.members(snapshot.shares, resourceID: "5"), [2])
+        let kept = try SharingUpdate(["kind": "project", "id": "5", "userIds": [7]], kind: .project, resourceID: "5", previous: snapshot.shares)
+        XCTAssertTrue(kept.shares.items.contains(unknown))
         let invalidResponses: [JSON] = [["kind": "sshServer", "id": "5", "userIds": [1]], ["kind": "project", "id": "6", "userIds": [1]], ["kind": "project", "id": "5", "userIds": [-1]], ["kind": "project", "id": "5", "userIds": ["invalid"]]]
         for bad in invalidResponses {
             XCTAssertThrowsError(try SharingUpdate(bad, kind: .project, resourceID: "5", previous: previous))

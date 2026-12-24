@@ -38,7 +38,7 @@ struct BoardTabStrip<Tab: Hashable>: View {
 }
 
 extension BoardTab {
-    /// Whether this server offers this tab of the project's own (Run, Database, Forge, Files, Memories, Deploy, Envoyer).
+    /// Whether this server offers this tab of the project's own (Run, Database, Forge, Files, Memories, Deploy).
     @MainActor var projectTabOffered: Bool {
         switch self {
         case .run: return ProjectRunModel.offered
@@ -47,7 +47,6 @@ extension BoardTab {
         case .files: return ProjectFilesModel.offered
         case .memories: return ProjectMemoriesModel.offered
         case .deploy: return ProjectDeploymentsModel.offered
-        case .envoyer: return ProjectEnvoyerModel.offered
         default: return false
         }
     }

@@ -25,7 +25,7 @@ struct SharingSnapshot: Equatable, Sendable {
 }
 
 enum ShareKind: String, CaseIterable, Identifiable, Sendable {
-    case project, sshServer, mcpServer, forgeAccount, envoyerAccount
+    case project, sshServer, mcpServer, forgeAccount
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -33,7 +33,6 @@ enum ShareKind: String, CaseIterable, Identifiable, Sendable {
         case .sshServer: return "SSH servers"
         case .mcpServer: return "MCP servers"
         case .forgeAccount: return "Forge accounts"
-        case .envoyerAccount: return "Envoyer accounts"
         }
     }
     var operation: String {
@@ -42,14 +41,13 @@ enum ShareKind: String, CaseIterable, Identifiable, Sendable {
         case .sshServer: return "settings_ssh_servers"
         case .mcpServer: return "settings_mcp_servers"
         case .forgeAccount: return "settings_forge_accounts"
-        case .envoyerAccount: return "settings_envoyer_accounts"
         }
     }
     var listKey: String {
         switch self {
         case .project: return "projects"
         case .sshServer, .mcpServer: return "servers"
-        case .forgeAccount, .envoyerAccount: return "accounts"
+        case .forgeAccount: return "accounts"
         }
     }
     func body(resourceID: String, users: Set<Int>) -> JSON {

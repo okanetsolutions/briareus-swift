@@ -1,5 +1,5 @@
 // A line that opens what is under it: a small chevron, what the line says, and its contents indented to it. A finding, a
-// security pass, what set the risk and an Envoyer deployment fold this way.
+// security pass and what set the risk fold this way.
 import SwiftUI
 
 struct FoldSection<Heading: View, Content: View>: View {
