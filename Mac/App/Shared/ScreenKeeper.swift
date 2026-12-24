@@ -8,7 +8,7 @@ import Foundation
 /// stack.
 @MainActor
 final class ScreenKeeper<Model: AnyObject> {
-    private let screen: Screen
+    let screen: Screen
     private var model: Model?
     private var watch: AnyCancellable?
     init(_ screen: Screen) { self.screen = screen }

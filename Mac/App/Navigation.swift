@@ -52,12 +52,19 @@ final class Navigator: ObservableObject {
         leaveGuards.removeAll { $0.page == top.id }
         leaveGuards.append((top.id, mayLeave))
     }
-    /// Whether the pages above the first `staying` may go, asking the forms on them, the last one opened first.
-    private func mayLeave(staying count: Int = 0) -> Bool {
+    /// Asks the forms on the pages above the first `staying`, the last one opened first, whether they may go. They stay
+    /// registered, for a move another window may still refuse.
+    func formsAgree(staying count: Int = 0) -> Bool {
         let staying = stack.prefix(count).map(\.id)
         for form in leaveGuards.reversed() where !staying.contains(form.page) {
             guard form.mayLeave() else { return false }
         }
+        return true
+    }
+    /// Asks them for pages that go now, and forgets those forms once they all agree.
+    private func mayLeave(staying count: Int = 0) -> Bool {
+        guard formsAgree(staying: count) else { return false }
+        let staying = stack.prefix(count).map(\.id)
         leaveGuards.removeAll { !staying.contains($0.page) }
         return true
     }
@@ -83,9 +90,10 @@ final class Navigator: ObservableObject {
         narrowShowsDetail = false
         DetachedWindows.shared.open(moved, panel: panel)
     }
-    /// The main window takes a popped-out page back, as it is.
+    /// The main window takes a popped-out page back, as it is, once the forms of both agreed (DetachedWindows.dock).
     func adopt(_ moved: [Screen], panel: JSON?) {
-        guard !detached, mayLeave() else { return }
+        guard !detached else { return }
+        leaveGuards = []
         BrowserDock.shared.detailChanged(to: moved.first ?? .placeholder)
         stack = moved.isEmpty ? [.placeholder] : moved
         panelSession = panel

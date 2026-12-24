@@ -21,6 +21,15 @@ final class SSHServerFormModel: ObservableObject {
     let defaults: JSON?
     var focusFirst: SSHServerField?
 
+    /// The open server's form, kept while its page is on the stack: what is typed is still there on the way back from
+    /// Resources and monitoring.
+    private static var keeper = ScreenKeeper<SSHServerFormModel>(.placeholder)
+    static func kept(row: JSON?, defaults: JSON?) -> SSHServerFormModel {
+        let screen = Screen.sshServerSettings(row: row, defaults: defaults)
+        if keeper.screen != screen { keeper = ScreenKeeper(screen) }
+        return keeper.obtain({ SSHServerFormModel(row: row, defaults: defaults) }, release: { _ in })
+    }
+
     init(row: JSON?, defaults: JSON?) {
         let r: JSON = row?.isObject == true ? row! : defaults?.isObject == true ? defaults! : [:]
         // A new server starts on the first project, as the web's form does, and where its label is typed.
