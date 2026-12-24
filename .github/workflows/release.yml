@@ -107,3 +107,18 @@ jobs:
       - name: Remove the signing keychain
         if: always() && steps.signing.outputs.keychain != ''
         run: security delete-keychain "${{ steps.signing.outputs.keychain }}"
+  # Only "abandoned" is safe to retry: that job never started, so it pushed no tag.
+  retry:
+    name: Retry without a runner
+    if: always() && needs.release.result == 'abandoned' && github.run_attempt < 5
+    needs: [release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Start the retry workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run retry-runners.yml --ref "${{ github.event.repository.default_branch }}" -f run_id="$GITHUB_RUN_ID"

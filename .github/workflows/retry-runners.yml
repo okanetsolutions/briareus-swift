@@ -1,0 +1,37 @@
+name: Retry jobs without a runner
+
+# GitHub sometimes has no macOS runner to give and drops a job before its first step, with the result "abandoned".
+# ios.yml and release.yml start this workflow when that happens. It waits for the run to finish, because a run in
+# progress cannot be rerun, and then runs its unfinished jobs again.
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: The run whose abandoned jobs should run again
+        required: true
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    name: Run the abandoned jobs again
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Wait for the run and rerun it
+        run: |
+          set -euo pipefail
+          until [ "$(gh run view "$RUN_ID" --json status --jq .status)" = completed ]; do sleep 5; done
+          read -r workflow event branch < <(gh run view "$RUN_ID" --json workflowDatabaseId,event,headBranch --jq '"\(.workflowDatabaseId) \(.event) \(.headBranch)"')
+          # A newer run covers this commit too. Rerunning the old one would cancel it, or release older code on top.
+          newest=$(gh run list --workflow "$workflow" --event "$event" --branch "$branch" --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ "$newest" != "$RUN_ID" ]; then
+            echo "Run $newest is newer than $RUN_ID: nothing to retry."
+            exit 0
+          fi
+          gh run rerun "$RUN_ID" --failed
