@@ -43,7 +43,7 @@ View (`App/**`, `Mac/App/**`) -> Model (`@MainActor ObservableObject`, `*Model.s
 | Notifications of pinned conversations | n/a | `Shared/SessionNotifier.swift`, fed by `ProjectsModel` | `SessionNotices.swift` |
 | Smart home | n/a | `SmartHome/` | `HomeAssistantLogic.swift` |
 | A project's jobs: its checkout's update and its database's backup | n/a | `Settings/ProjectJobRows.swift` | `ServerAdminLogic.swift` |
-| CI rates, Envoyer deployment | n/a | `Settings/CIRatesCard.swift`, `Board/EnvoyerDeploymentRow.swift` | `ServerAdminLogic.swift`, `EnvoyerLogic.swift` |
+| CI rates | n/a | `Settings/CIRatesCard.swift` | `ServerAdminLogic.swift` |
 | Mail accounts | n/a | `Settings/MailSettingsScreen.swift` | `Mail.swift` |
 
 ## Component catalog
