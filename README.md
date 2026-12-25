@@ -318,11 +318,11 @@ The GitHub Actions workflow runs on every pull request and on pushes to `main`, 
 | Mac build | Builds the Mac app, unsigned |
 | Pairing UI test | Boots a simulator, runs the UI test and uploads the results |
 | ios | Passes only when every job above passed; the one check to require in branch protection |
-| Retry jobs without a runner | Skipped unless GitHub dropped a job for lack of a macOS runner |
+| Retry jobs without a runner | Skipped unless GitHub dropped a job for lack of a macOS runner and no other job failed or was cancelled |
 
 The simulator artifact is not an installable IPA, and the workflow neither signs nor uploads to App Store Connect.
 
-When GitHub has no macOS runner to give, it drops a job before its first step with the result `abandoned`. Both this workflow and **Release** then start `retry-runners.yml`, which runs those jobs again, up to five attempts in total, unless a newer run already covers the branch. A job that ran and failed is never retried automatically.
+When GitHub has no macOS runner to give, it drops a job before its first step with the result `abandoned`. Both this workflow and **Release** then start `retry-runners.yml`, which runs those jobs again, up to five attempts in total, unless a newer run already covers the branch or another job in the run failed or was cancelled. A release of a tag pushed by hand is not retried.
 
 A second workflow, **Release**, runs on every push to `main`, so each merged pull request becomes a [release](https://github.com/okanetsolutions/briareus-swift/releases), as Briareus for Windows does. It tags the merged commit with the next minor version (`v1.1.0`, `v1.2.0`, …) and builds with that version and the commit count as the build number, without committing them back. The release attaches `Briareus-mac.zip` and `Briareus-iphone-simulator.zip`. The Mac app is signed ad hoc: macOS asks to confirm the first launch (right-click → Open), and without the team's keychain access group the app keeps its token in the login keychain. Pushing a `v*` tag by hand releases that tag as it is.
 

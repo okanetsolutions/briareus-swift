@@ -126,7 +126,7 @@ jobs:
           jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
   retry:
     name: Retry jobs without a runner
-    if: always() && contains(needs.*.result, 'abandoned') && !contains(needs.*.result, 'failure') && github.run_attempt < 5
+    if: always() && contains(needs.*.result, 'abandoned') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && github.run_attempt < 5
     needs: [core, structure, simulator, device, mac, pairing]
     runs-on: ubuntu-latest
     timeout-minutes: 2

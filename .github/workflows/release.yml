@@ -107,10 +107,11 @@ jobs:
       - name: Remove the signing keychain
         if: always() && steps.signing.outputs.keychain != ''
         run: security delete-keychain "${{ steps.signing.outputs.keychain }}"
-  # Only "abandoned" is safe to retry: that job never started, so it pushed no tag.
+  # Only "abandoned" is safe to retry: that job never started, so it pushed no tag. A tag pushed by hand is left out,
+  # because main may have released a newer version meanwhile.
   retry:
-    name: Retry without a runner
-    if: always() && needs.release.result == 'abandoned' && github.run_attempt < 5
+    name: Retry jobs without a runner
+    if: always() && needs.release.result == 'abandoned' && github.ref_type == 'branch' && github.run_attempt < 5
     needs: [release]
     runs-on: ubuntu-latest
     timeout-minutes: 2

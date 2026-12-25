@@ -27,9 +27,9 @@ jobs:
         run: |
           set -euo pipefail
           until [ "$(gh run view "$RUN_ID" --json status --jq .status)" = completed ]; do sleep 5; done
-          read -r workflow event branch < <(gh run view "$RUN_ID" --json workflowDatabaseId,event,headBranch --jq '"\(.workflowDatabaseId) \(.event) \(.headBranch)"')
+          read -r workflow branch < <(gh run view "$RUN_ID" --json workflowDatabaseId,headBranch --jq '"\(.workflowDatabaseId) \(.headBranch)"')
           # A newer run covers this commit too. Rerunning the old one would cancel it, or release older code on top.
-          newest=$(gh run list --workflow "$workflow" --event "$event" --branch "$branch" --limit 1 --json databaseId --jq '.[0].databaseId')
+          newest=$(gh run list --workflow "$workflow" --branch "$branch" --limit 1 --json databaseId --jq '.[0].databaseId')
           if [ "$newest" != "$RUN_ID" ]; then
             echo "Run $newest is newer than $RUN_ID: nothing to retry."
             exit 0
