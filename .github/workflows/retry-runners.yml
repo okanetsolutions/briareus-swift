@@ -29,9 +29,19 @@ jobs:
           until [ "$(gh run view "$RUN_ID" --json status --jq .status)" = completed ]; do sleep 5; done
           read -r workflow branch < <(gh run view "$RUN_ID" --json workflowDatabaseId,headBranch --jq '"\(.workflowDatabaseId) \(.headBranch)"')
           # A newer run covers this commit too. Rerunning the old one would cancel it, or release older code on top.
-          newest=$(gh run list --workflow "$workflow" --branch "$branch" --limit 1 --json databaseId --jq '.[0].databaseId')
-          if [ "$newest" != "$RUN_ID" ]; then
+          # GitHub's list can briefly be out of date, so the highest id of several reads decides.
+          newest=0
+          for _ in 1 2 3; do
+            id=$(gh run list --workflow "$workflow" --branch "$branch" --limit 20 --json databaseId --jq 'map(.databaseId) | max // 0')
+            if [ "$id" -gt "$newest" ]; then newest=$id; fi
+            sleep 5
+          done
+          if [ "$newest" -gt "$RUN_ID" ]; then
             echo "Run $newest is newer than $RUN_ID: nothing to retry."
             exit 0
+          fi
+          if [ "$newest" -lt "$RUN_ID" ]; then
+            echo "::error::GitHub does not list run $RUN_ID yet: rerun its failed jobs by hand."
+            exit 1
           fi
           gh run rerun "$RUN_ID" --failed
