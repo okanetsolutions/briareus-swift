@@ -118,6 +118,23 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Require every check
+        # Compares against "success" instead of listing the bad results: a job that never got a runner is "abandoned".
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo '${{ toJSON(needs) }}'
-          test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" = "false"
+          echo "$NEEDS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
+  retry:
+    name: Retry jobs without a runner
+    if: always() && contains(needs.*.result, 'abandoned') && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && github.run_attempt < 5
+    needs: [core, structure, simulator, device, mac, pairing]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Start the retry workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run retry-runners.yml --ref "${{ github.event.repository.default_branch }}" -f run_id="$GITHUB_RUN_ID"
