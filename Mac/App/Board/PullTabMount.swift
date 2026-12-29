@@ -16,16 +16,45 @@ struct PullTabMount: NSViewRepresentable {
     static func dismantleNSView(_ container: Container, coordinator: ()) { container.unmount() }
 
     final class Container: NSView {
+        private static let responders = NSMapTable<NSView, NSView>.weakToWeakObjects()
+
         func mount(_ host: NSView) {
             guard host.superview !== self else { return }
             unmount()
-            host.removeFromSuperview()
+            if let source = host.superview as? Container { source.unmount() }
+            else { host.removeFromSuperview() }
             host.frame = bounds
             host.autoresizingMask = [.width, .height]
             addSubview(host)
+            restoreFocus()
         }
 
-        func unmount() { subviews.forEach { $0.removeFromSuperview() } }
+        func unmount() {
+            rememberFocus()
+            subviews.forEach { $0.removeFromSuperview() }
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow !== window { rememberFocus() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        private func rememberFocus() {
+            guard let host = subviews.first, let responder = window?.firstResponder as? NSView,
+                  responder === host || responder.isDescendant(of: host) else { return }
+            Self.responders.setObject(responder, forKey: host)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            restoreFocus()
+        }
+
+        private func restoreFocus() {
+            guard let window, let host = subviews.first, let responder = Self.responders.object(forKey: host),
+                  responder === host || responder.isDescendant(of: host) else { return }
+            if window.makeFirstResponder(responder) { Self.responders.removeObject(forKey: host) }
+        }
     }
 }
 

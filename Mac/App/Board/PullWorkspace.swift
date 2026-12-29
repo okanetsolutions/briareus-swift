@@ -33,7 +33,8 @@ final class PullWorkspace: ObservableObject {
     let model: PullModel
     private var panes: [ObjectIdentifier: PullPaneState] = [:]
     private var detachedPanes: [PullTab: PullPaneState] = [:]
-    private var visible: Set<ObjectIdentifier> = []
+    private var visible: [ObjectIdentifier] = []
+    private weak var requestedRunPane: PullPaneState?
     @Published private(set) var runPane: PullPaneState?
     private var runHost: NSView?
     private var reads: Task<Void, Never>?
@@ -103,7 +104,8 @@ final class PullWorkspace: ObservableObject {
 
     func select(_ tab: PullTab, in pane: PullPaneState) {
         if isDetached(tab, from: pane), showDetached(tab) { return }
-        if tab == .run { runPane = pane }
+        if tab == .run { requestRun(in: pane) }
+        else if requestedRunPane === pane { requestedRunPane = nil }
         pane.tab = tab
         updateActivity()
         model.prepare(tab)
@@ -111,13 +113,20 @@ final class PullWorkspace: ObservableObject {
 
     func show(in navigator: Navigator) {
         let pane = pane(for: navigator)
-        visible.insert(ObjectIdentifier(navigator))
-        if pane.tab == .run && runPane == nil { runPane = pane }
+        let key = ObjectIdentifier(navigator)
+        visible.removeAll { $0 == key }
+        visible.append(key)
+        if requestedRunPane === pane {
+            requestedRunPane = nil
+            if pane.tab == .run { runPane = pane }
+        }
         updateActivity()
     }
 
     func hide(in navigator: Navigator) {
-        visible.remove(ObjectIdentifier(navigator))
+        let key = ObjectIdentifier(navigator)
+        visible.removeAll { $0 == key }
+        if requestedRunPane === panes[key] { requestedRunPane = nil }
         updateActivity()
     }
 
@@ -132,7 +141,7 @@ final class PullWorkspace: ObservableObject {
         guard detachedPanes[tab] === source else { return }
         if let destination {
             if tab == .run {
-                runPane = destination
+                requestRun(in: destination)
             } else if source !== destination {
                 // The moved tab takes the destination slot. Keep its previous view in the source slot.
                 let displaced = destination.hosts[tab]
@@ -140,14 +149,30 @@ final class PullWorkspace: ObservableObject {
                 source.hosts[tab] = displaced
             }
             destination.tab = tab
+        } else if tab == .run, source.tab == .run, let navigator = source.navigator,
+                  visible.contains(ObjectIdentifier(navigator)) {
+            requestRun(in: source)
         }
         detachedPanes.removeValue(forKey: tab)
         model.detachedTabs.remove(tab)
         updateActivity()
     }
 
+    private func requestRun(in pane: PullPaneState) {
+        if let navigator = pane.navigator, visible.contains(ObjectIdentifier(navigator)) {
+            requestedRunPane = nil
+            runPane = pane
+        } else {
+            requestedRunPane = pane
+        }
+    }
+
     private func updateActivity() {
-        let tabs = visible.compactMap { panes[$0] }.filter { shows($0.tab, in: $0) }.map(\.tab)
+        let visiblePanes = visible.compactMap { panes[$0] }
+        let runPanes = model.detachedTabs.contains(.run) ? [] : visiblePanes.filter { $0.tab == .run }
+        let owner = runPanes.first { $0 === runPane } ?? runPanes.last
+        if runPane !== owner { runPane = owner }
+        let tabs = visiblePanes.filter { shows($0.tab, in: $0) }.map(\.tab)
         model.showTabs(Set(tabs).union(model.detachedTabs))
         updateReads()
     }

@@ -84,7 +84,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Check PR tab view transfers between AppKit windows
         run: |
-          swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library Mac/App/Board/PullTabMount.swift scripts/check_pull_tab_mount.swift -o "$RUNNER_TEMP/check-pull-tab-mount"
+          swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library Mac/App/Board/{PullTabMount,PullWorkspace,PullRunArea}.swift scripts/check_pull_run_fixtures.swift scripts/check_pull_tab_mount.swift -o "$RUNNER_TEMP/check-pull-tab-mount"
           "$RUNNER_TEMP/check-pull-tab-mount"
       - name: Build the Mac app (unsigned)
         run: xcodebuild -project Briareus.xcodeproj -scheme "Briareus Mac" -configuration Debug -destination 'generic/platform=macOS' -derivedDataPath MacBuild CODE_SIGNING_ALLOWED=NO build
