@@ -6,10 +6,10 @@ import Foundation
 extension BoardAction {
     /// The errands this device can start: what the server offers on the pull request, none on a token that cannot manage,
     /// and only those whose route the server's catalog lists.
-    static func startable(catalog: JSON, pull: PullSummary?, failedChecks: Int, canManage: Bool,
+    static func startable(catalog: JSON, pull: PullSummary?, failedChecks: Int, underWay: Set<String> = [], canManage: Bool,
                           supports: (String) -> Bool) -> [BoardAction] {
         guard canManage else { return [] }
-        return offered(catalog: catalog, pull: pull, failedChecks: failedChecks).filter { supports($0.operation) }
+        return offered(catalog: catalog, pull: pull, failedChecks: failedChecks, underWay: underWay).filter { supports($0.operation) }
     }
 
     /// The pull request's state asks for this one (`recommended`), so it is marked and drawn first among equals.

@@ -170,8 +170,7 @@ final class BoardModel: ObservableObject {
         }
     }
 
-    func runsOn(_ number: Int) -> Int { pullRuns[number]?.total ?? 0 }
-    func runActiveOn(_ number: Int) -> Bool { (pullRuns[number]?.active ?? 0) > 0 }
+    func runs(on number: Int) -> BoardPullRuns { pullRuns[number] ?? BoardPullRuns() }
     func stack(of pull: PullSummary) -> StackPosition? { StackPosition(pull.raw["stack"], stacks: board["stacks"]) }
     /// Whose review the Review List waits on: the saved GitHub login, else the project's author.
     var reviewer: String? { BoardEdits.login ?? board["author"].nonEmpty }
@@ -182,7 +181,8 @@ final class BoardModel: ObservableObject {
 
     /// The permission and capability rules every pull request row on the board follows.
     func rowActions(for pull: PullSummary) -> BoardPullActions {
-        BoardPullActions(pull: pull, catalog: catalog, canManage: Store.shared.canManage, supports: { Store.shared.supports($0) })
+        BoardPullActions(pull: pull, catalog: catalog, runs: runs(on: pull.number),
+                         canManage: Store.shared.canManage, supports: { Store.shared.supports($0) })
     }
     /// Merging from the board: the row carries no head commit, and the server merges only the head that was read, so the
     /// pull request is read first and squash-merged at the head that read returns, once confirmed. Then the list is read

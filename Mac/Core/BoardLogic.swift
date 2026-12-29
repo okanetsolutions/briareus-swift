@@ -322,28 +322,29 @@ struct BoardPullActions: Equatable, Sendable {
     /// The phone offers Run in the pull request's tab instead of its context menu.
     var menuErrands: [BoardAction] { errands.filter { $0.id != "run" } }
 
-    init(pull: PullSummary, catalog: JSON, canManage: Bool, supports: (String) -> Bool) {
-        errands = pull.branch.isEmpty ? [] : BoardAction.startable(catalog: catalog, pull: pull, failedChecks: 0,
+    init(pull: PullSummary, catalog: JSON, runs: BoardPullRuns = BoardPullRuns(), canManage: Bool, supports: (String) -> Bool) {
+        errands = pull.branch.isEmpty ? [] : BoardAction.startable(catalog: catalog, pull: pull, failedChecks: 0, underWay: runs.underWay,
                                                                   canManage: canManage, supports: supports)
         canMerge = !pull.draft && canManage && supports("pull") && supports("merge_pull")
-        suggested = errands.first { $0.isSuggested(for: pull) }
+        // What it asks for is not suggested again while it is being done.
+        suggested = errands.first { $0.isSuggested(for: pull) && !ErrandPill($0, starting: false, runs: runs).isUnderWay }
     }
 }
 
 struct BoardPullRuns: Equatable, Sendable {
     let total: Int
     let active: Int
-    /// A code review of it is one of the active runs.
-    let reviewing: Bool
+    /// What the active ones were started for (a session's `activity`), an errand by its id.
+    let underWay: Set<String>
 
-    init(total: Int = 0, active: Int = 0, reviewing: Bool = false) {
-        self.total = total; self.active = active; self.reviewing = reviewing
+    init(total: Int = 0, active: Int = 0, underWay: Set<String> = []) {
+        self.total = total; self.active = active; self.underWay = underWay
     }
     init(_ sessions: [Session], number: Int) {
         let runs = sessions.filter { $0.pullNumber == number }
         total = runs.count
         active = runs.filter(\.isActive).count
-        reviewing = runs.contains(where: \.isReviewing)
+        underWay = Set(runs.compactMap(\.activityUnderWay))
     }
 
     /// Every pull request's runs in one pass over the conversations, so a board's rows look theirs up instead of each
@@ -354,31 +355,40 @@ struct BoardPullRuns: Equatable, Sendable {
             guard let n = s.pullNumber else { continue }
             let was = out[n] ?? BoardPullRuns()
             out[n] = BoardPullRuns(total: was.total + 1, active: was.active + (s.isActive ? 1 : 0),
-                                   reviewing: was.reviewing || s.isReviewing)
+                                   underWay: was.underWay.union([s.activityUnderWay].compactMap { $0 }))
         }
         return out
     }
 }
 
 extension Session {
-    /// A code review under way.
-    var isReviewing: Bool { isActive && raw["activity"].string == "review" }
+    /// What it was started for, while it works.
+    var activityUnderWay: String? { isActive ? raw["activity"].nonEmpty : nil }
 }
 
-/// What an errand's button on a pull request's row says: it offers the errand or says it is being started, and a code
-/// review's, while one runs, leads to that one instead of starting another.
+/// What an errand's button on a pull request's row says: it offers the errand or says it is being started, and that of a
+/// code review or of implementing its feedback, while one runs, leads to that one instead of starting another.
 enum ErrandPill: Equatable, Sendable {
-    case offer, starting, reviewing
+    case offer, starting, reviewing, implementing
 
     init(_ action: BoardAction, starting: Bool, runs: BoardPullRuns) {
-        self = starting ? .starting : action.id == "review" && runs.reviewing ? .reviewing : .offer
+        guard !starting else { self = .starting; return }
+        guard runs.underWay.contains(action.id) else { self = .offer; return }
+        switch action.id {
+        case "review": self = .reviewing
+        case "implement-feedback": self = .implementing
+        default: self = .offer
+        }
     }
+    /// One runs already.
+    var isUnderWay: Bool { self == .reviewing || self == .implementing }
     /// The words in place of the errand's own label.
     var label: String? {
         switch self {
         case .offer: return nil
         case .starting: return "Starting\u{2026}"
         case .reviewing: return "Reviewing\u{2026}"
+        case .implementing: return "Implementing\u{2026}"
         }
     }
 }

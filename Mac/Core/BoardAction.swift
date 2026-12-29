@@ -55,8 +55,10 @@ struct BoardAction: Equatable, Sendable {
     private static let dropped: Set<String> = ["qa", "custom-feedback"]
 
     /// The errands worth offering on one pull request. `catalog` is what the server's `actions` lists; null or empty before it
-    /// is known, when every errand this app knows is offered. `failedChecks` is the pull request's count of failed checks.
-    static func offered(catalog: JSON, pull: PullSummary?, failedChecks: Int) -> [BoardAction] {
+    /// is known, when every errand this app knows is offered. `failedChecks` is the pull request's count of failed checks,
+    /// `underWay` the errands that run on it now, by id: implementing feedback stays until it ends, though the label that
+    /// asked for it goes with its push.
+    static func offered(catalog: JSON, pull: PullSummary?, failedChecks: Int, underWay: Set<String> = []) -> [BoardAction] {
         // What the server lists, by id, in its order; a later entry for one id replaces the earlier one in its place.
         var served: [BoardAction] = []
         for entry in catalog.items {
@@ -75,7 +77,7 @@ struct BoardAction: Equatable, Sendable {
             if !served.isEmpty && s == nil && k.id != "run" { offered = false }
             else if k.id == "solve-conflicts" { offered = pull?.hasConflicts ?? true }
             else if k.id == "fix-checks" { offered = failedChecks > 0 || (pull?.checksFailed ?? false) }
-            else if k.id == "implement-feedback" { offered = pull?.awaitsFeedback ?? true }
+            else if k.id == "implement-feedback" { offered = underWay.contains(k.id) || (pull?.awaitsFeedback ?? true) }
             else { offered = true }
             guard offered else { continue }
             // The server words the question and adds errands this app predates.

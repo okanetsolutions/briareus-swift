@@ -41,15 +41,17 @@ private struct BoardPullRowMenu: View {
         if !errands.isEmpty {
             Section("Errands") {
                 ForEach(errands, id: \.id) { action in
-                    // One review at a time: while one runs its errand says so, and the row opens the pull request.
+                    // One review, and one of its feedback, at a time: while one runs its errand says so, and the row opens
+                    // the pull request.
                     let pill = ErrandPill(action, starting: false, runs: model.runs(on: pull.number))
+                    let suggested = actions.suggested?.id == action.id
                     Button(role: action.isDestructive ? .destructive : nil) {
                         model.errands.ask(action, number: pull.number)
                     } label: {
-                        Label(pill.label ?? (action.isSuggested(for: pull) ? "\(action.label) (suggested)" : action.label),
-                              systemImage: action.isSuggested(for: pull) ? "sparkles" : errandSymbol(action.id))
+                        Label(pill.label ?? (suggested ? "\(action.label) (suggested)" : action.label),
+                              systemImage: suggested ? "sparkles" : errandSymbol(action.id))
                     }
-                    .disabled(pill == .reviewing || model.errands.busy || model.errands.uncertain)
+                    .disabled(pill.isUnderWay || model.errands.busy || model.errands.uncertain)
                 }
             }
         }
