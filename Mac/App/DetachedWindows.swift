@@ -65,9 +65,8 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
         return true
     }
 
-    func open(_ workspace: PullWorkspace, tab: PullTab, openMain: @escaping () -> Void) {
+    func open(_ workspace: PullWorkspace, tab: PullTab, from origin: Navigator, openMain: @escaping () -> Void) {
         if show(workspace, tab: tab) { return }
-        let origin = Navigator.shared
         let screen = Screen.pull(repo: workspace.model.repo, number: workspace.model.number, stack: nil, summary: nil)
         workspace.detach(tab)
         open([screen], panel: nil, pullTab: PullTabWindow(workspace: workspace, tab: tab, origin: origin, openMain: openMain))
@@ -214,7 +213,6 @@ private struct DetachedWindowView: View {
     }
 }
 
-
 @MainActor
 private struct PullTabWindow {
     let workspace: PullWorkspace
@@ -241,6 +239,9 @@ private struct DetachedPullTabView: View {
         VStack(spacing: 0) {
             HStack {
                 if tab == .run {
+                    if model.serve.needsServing && !model.runPending {
+                        Button("Run") { model.prepare(.run) }
+                    }
                     if !model.profiles.isEmpty { Button("Run · \(model.shownProfile ?? "")") { model.pickProfile() } }
                     if let id = model.runTarget, Store.shared.supports("delete") {
                         TrashButton(deleting: model.deletingRun == id, enabled: model.deletingRun == nil) { model.deleteServed() }

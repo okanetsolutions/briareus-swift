@@ -146,6 +146,7 @@ final class Navigator: ObservableObject {
         DetachedWindows.shared.closeAll()
         MediaWindows.shared.closeAll()
         stack = [.placeholder]
+        BoardModels.reset()
         sidebarMode = .projects
         narrowShowsDetail = false
     }

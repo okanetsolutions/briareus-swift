@@ -65,7 +65,7 @@ struct PullScreen: View {
     }
 
     private func openTab(_ tab: PullTab) {
-        DetachedWindows.shared.open(workspace, tab: tab) {
+        DetachedWindows.shared.open(workspace, tab: tab, from: navigator) {
             openWindow(id: "main")
         }
     }

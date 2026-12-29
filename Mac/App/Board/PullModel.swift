@@ -72,7 +72,7 @@ final class PullModel: ObservableObject {
     var serveError: String? { serve.error }
     var runBusy: Bool { serve.busy }
     /// Waits for the Sessions list, in case a Run already serves this pull request.
-    private var runPending = false
+    private(set) var runPending = false
     /// The project's run profiles, the default first.
     @Published var profiles: [String] = []
     private var profilesRead = false, readingProfiles = false
