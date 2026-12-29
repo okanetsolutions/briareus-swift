@@ -77,8 +77,8 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     var showing: Bool { ready && waiting == .clear }
     /// The Run tab is on show and serves (true), or is hidden or restarting (false), when nothing is tried again.
     func watch(_ on: Bool) { preview?.watch(on) }
-    /// There is something to reload: a page, or a run that does not answer.
-    var started: Bool { ready || waiting != .clear }
+    /// There is something to reload: a page, a run that does not answer or an address that failed.
+    var started: Bool { ready || waiting != .clear || error != nil }
     /// Back to the page still loaded under the message, giving up on the one that does not answer.
     func showPage() { preview?.left(); webView.stopLoading() }
 
