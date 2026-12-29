@@ -26,10 +26,8 @@ enum BoardModels {
     static func release(_ id: String) {
         if !([Navigator.main] + DetachedWindows.shared.navigators).contains(where: { $0.stack.contains { $0.id == id } }) { models[id] = nil }
     }
-    static func reset() { models.removeAll() }
-
-    /// Keeps a model made ahead of its screen.
     static func adopt(_ id: String, _ model: AnyObject) { models[id] = model }
+    static func reset() { models.removeAll() }
 }
 
 // MARK: - Requests
