@@ -21,8 +21,9 @@ final class Navigator: ObservableObject {
 
     /// The detail pane's stack: its root first.
     @Published private(set) var stack: [Screen] = [.placeholder] {
-        didSet { Navigator.stacksChanged.send() }
+        didSet { revision += 1; Navigator.stacksChanged.send() }
     }
+    private(set) var revision = 0
     /// Any window's stack changed, or a window closed.
     static let stacksChanged = PassthroughSubject<Void, Never>()
     /// Whether any window has the screen on its stack.
@@ -72,6 +73,11 @@ final class Navigator: ObservableObject {
     /// Shows a screen as the detail pane's root, unless one with the same id already is. A page already in another window
     /// brings that window forward instead.
     func show(_ screen: Screen) {
+        if DetachedWindows.shared.hasPullTab(self) {
+            if DetachedWindows.shared.bringForward(screen, from: self) { return }
+            push(screen)
+            return
+        }
         if stack.count == 1 && root == screen { narrowShowsDetail = true; return }
         if DetachedWindows.shared.bringForward(screen, from: self) { return }
         guard mayLeave(staying: root == screen ? 1 : 0) else { return }
@@ -110,6 +116,20 @@ final class Navigator: ObservableObject {
         stack.append(screen)
         narrowShowsDetail = true
     }
+    /// Reveals an attached tab without discarding the pages already in this window.
+    func receivePullTab(_ screen: Screen, at revision: Int, while valid: () -> Bool) -> Bool {
+        guard self.revision == revision, formsAgree(), self.revision == revision, valid() else { return false }
+        if stack == [.placeholder] {
+            if !detached { BrowserDock.shared.detailChanged(to: screen) }
+            panelSession = nil
+            stack = [screen]
+        } else if top != screen {
+            push(screen)
+        }
+        narrowShowsDetail = true
+        return top == screen
+    }
+
     func pop() {
         if stack.count > 1 {
             // A pushed form with unsaved changes (⚡ Webhook, ✉ Mail wake) asks first.
@@ -141,6 +161,7 @@ final class Navigator: ObservableObject {
         DetachedWindows.shared.closeAll()
         MediaWindows.shared.closeAll()
         stack = [.placeholder]
+        BoardModels.reset()
         sidebarMode = .projects
         narrowShowsDetail = false
     }

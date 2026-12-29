@@ -87,9 +87,6 @@ final class SecurityModel: ObservableObject {
     /// Opens the pull request on its Code reviews tab.
     func open(_ pull: SecurityPull) {
         let screen = Screen.pull(repo: pull.repo, number: pull.number, stack: nil, summary: nil)
-        let model = PullModel(repo: pull.repo, number: pull.number, stack: nil, summary: nil)
-        model.tab = .codeReviews
-        BoardModels.adopt(screen.id, model)
-        Navigator.shared.push(screen)
+        PullWorkspace.open(screen, tab: .codeReviews)
     }
 }
