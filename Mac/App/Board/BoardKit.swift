@@ -15,7 +15,7 @@ enum BoardModels {
 
     static func model<T: AnyObject>(_ id: String, make: () -> T) -> T {
         // Screens the stack no longer holds (replaced while further down it) go now.
-        let live = Set(Navigator.shared.stack.map(\.id))
+        let live = Set(([Navigator.main] + DetachedWindows.shared.navigators).flatMap { $0.stack.map(\.id) })
         models = models.filter { $0.key == id || live.contains($0.key) }
         if let m = models[id] as? T { return m }
         let m = make()
@@ -24,7 +24,7 @@ enum BoardModels {
     }
     /// A screen that left the stack takes its model with it.
     static func release(_ id: String) {
-        if !Navigator.shared.stack.contains(where: { $0.id == id }) { models[id] = nil }
+        if !([Navigator.main] + DetachedWindows.shared.navigators).contains(where: { $0.stack.contains { $0.id == id } }) { models[id] = nil }
     }
     /// Keeps a model made ahead of its screen (▶ Run from the board opens the pull request on its Run tab).
     static func adopt(_ id: String, _ model: AnyObject) { models[id] = model }

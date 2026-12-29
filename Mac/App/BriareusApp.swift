@@ -61,7 +61,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in Store.shared.active = false }
         }
         center.addObserver(forName: NSWindow.didMiniaturizeNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in Store.shared.active = false }
+            Task { @MainActor in
+                Store.shared.active = NSApp.isActive && NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized && $0.canBecomeKey }
+            }
         }
         center.addObserver(forName: NSWindow.didDeminiaturizeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in Store.shared.active = NSApp.isActive }
@@ -264,6 +266,7 @@ struct DetailPane: View {
 
     private var detach: PaneDetach? {
         if navigator.detached {
+            guard !DetachedWindows.shared.hasPullTab(navigator) else { return nil }
             let nav = navigator
             return PaneDetach(glyph: "rectangle.portrait.and.arrow.right", tip: "Put it back in the main window") { DetachedWindows.shared.dock(nav) }
         }

@@ -6,13 +6,15 @@ import SwiftUI
 /// The main column: what the selected tab holds.
 struct PullMain: View {
     @ObservedObject var model: PullModel
+    let tab: PullTab
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if model.pr.isNull {
-                if model.tab == .sessions { RunsList(model: model) }
+                if tab == .sessions { RunsList(model: model) }
                 else if model.error == nil { LoadingNote() }
             } else {
-                switch model.tab {
+                switch tab {
                 case .conversation: ConversationTab(model: model)
                 case .codeReviews: PullCodeReviewsTab(model: model.codeReviews, openSession: model.openReviewSession)
                 case .sessions: RunsList(model: model)

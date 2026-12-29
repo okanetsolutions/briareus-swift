@@ -3,8 +3,6 @@
 import Combine
 import SwiftUI
 
-enum PullTab: Int { case body, conversation, sessions, files, codeReviews, run }
-
 @MainActor
 final class PullModel: ObservableObject {
     let repo: String
@@ -40,6 +38,11 @@ final class PullModel: ObservableObject {
     @Published var updatingBranch = false
     @Published var branchNote: String?
     @Published var tab = PullTab.body
+    @Published var detachedTabs: Set<PullTab> = []
+
+    private func shows(_ candidate: PullTab) -> Bool {
+        detachedTabs.contains(candidate) || (shown && tab == candidate)
+    }
     /// The description, from `pull_description` when `pull` leaves it out.
     @Published var descriptionBody: String?
     @Published var descriptionAuthor: String?
@@ -146,7 +149,7 @@ final class PullModel: ObservableObject {
         if Store.shared.supports("pulls") { Task { await loadRows() } }
         if Store.shared.canManage && Store.shared.supports("actions") { Task { await loadActions() } }
         if Store.shared.supports("sessions") { Task { await loadSessions() } }
-        if tab == .conversation { convLoad() }
+        if shows(.conversation) { convLoad() }
         let args: JSON = ["repo": .string(repo), "pr": JSON(number)]
         let r = await boardCall("pull", args)
         guard gen == pullGen else { return nil }
@@ -229,9 +232,9 @@ final class PullModel: ObservableObject {
         if runPending { runPending = false; runResume() }
     }
 
-    func refresh() {
+    func refresh(tab target: PullTab? = nil) {
         // F5 on the Run tab reloads the page, as in a browser.
-        if tab == .run, let browser { browser.reload(); return }
+        if (target ?? tab) == .run, let browser { browser.reload(); return }
         // Refreshing is how an uncertain start is checked: its conversation is listed in the Sessions tab if it began.
         uncertain = false; writeError = nil; editError = nil; branchNote = nil
         bodyRead = false; issueProjects.reset()
@@ -244,19 +247,23 @@ final class PullModel: ObservableObject {
     func appeared() {
         shown = true
         profilesLoad()
-        if tab == .files { files.load() }
-        if tab == .conversation { convLoad() }
+        if shows(.files) { files.load() }
+        if shows(.conversation) { convLoad() }
         ensureBrowser()
     }
     func disappeared() {
         shown = false
-        files.cancel()
-        convCancel()
+        if !shows(.files) { files.cancel() }
+        if !shows(.conversation) { convCancel() }
     }
 
     func select(_ t: PullTab) {
-        if t == .run { runOpen(); return }
         tab = t
+        prepare(t)
+    }
+
+    func prepare(_ t: PullTab) {
+        if t == .run { runOpen(); ensureBrowser(); return }
         if t == .files { files.load() }
         if t == .conversation { convLoad() }
     }
@@ -405,14 +412,8 @@ final class PullModel: ObservableObject {
         }
     }
 
-    // MARK: Code reviews
-
-    /// A review's session, which keeps its transcript after it closes.
-    func openReviewSession(_ id: String) { Navigator.shared.push(.conversation(id: id, session: nil)) }
-
     // MARK: Sessions
 
-    func openRun(_ s: Session) { Navigator.shared.push(.conversation(id: s.id, session: s.raw)) }
     func deleteRun(_ s: Session) {
         guard deletingRun == nil, Store.shared.supports("delete") else { return }
         let id = s.id
@@ -482,7 +483,6 @@ final class PullModel: ObservableObject {
     }
     /// The Run tab was opened: reads the project's run profiles once, and serves the pull request unless it is served.
     func runOpen() {
-        tab = .run
         profilesLoad()
         // Until the Sessions list is read, a Run serving this pull request may be in it.
         if Store.shared.supports("sessions") && !runsRead { runPending = true } else { runResume() }
@@ -531,7 +531,7 @@ final class PullModel: ObservableObject {
     /// The browser starts once the tab is first on show with an address, and once the service token that lets it past
     /// Cloudflare Access has been read.
     func ensureBrowser() {
-        guard shown, tab == .run, let url = runURL, !runBusy, browser == nil else { return }
+        guard shows(.run), let url = runURL, !runBusy, browser == nil else { return }
         if !accessRead && Store.shared.supports("preview_access") {
             guard !readingAccess else { return }
             readingAccess = true

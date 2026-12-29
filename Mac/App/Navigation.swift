@@ -72,6 +72,11 @@ final class Navigator: ObservableObject {
     /// Shows a screen as the detail pane's root, unless one with the same id already is. A page already in another window
     /// brings that window forward instead.
     func show(_ screen: Screen) {
+        if DetachedWindows.shared.hasPullTab(self) {
+            if DetachedWindows.shared.bringForward(screen, from: self) { return }
+            push(screen)
+            return
+        }
         if stack.count == 1 && root == screen { narrowShowsDetail = true; return }
         if DetachedWindows.shared.bringForward(screen, from: self) { return }
         guard mayLeave(staying: root == screen ? 1 : 0) else { return }
