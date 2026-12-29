@@ -21,6 +21,7 @@ struct BriareusApp: App {
                 .environmentObject(navigator)
                 .frame(minWidth: 420, minHeight: 360)
                 .noWritingTools()
+                .background { MainWindowReference() }
         }
         .windowStyle(.hiddenTitleBar)
         .commands { AppCommands(connected: store.connected) }
@@ -161,7 +162,7 @@ struct MainWindow: View {
     /// time, with a back button on the detail's root. The columns are the same views in both: one hidden in a narrow window
     /// keeps its screen, as a hidden Windows pane does, so crossing the breakpoint loses nothing.
     private func columns(narrow: Bool) -> some View {
-        let showDetail = narrow && navigator.narrowShowsDetail && navigator.root != .placeholder
+        let showDetail = narrow && navigator.narrowShowsDetail && navigator.top != .placeholder
         let hideSidebar = narrow && showDetail, hideDetail = narrow && !showDetail
         // The docked shared browser takes the panel's place while it is open, and can cover the detail.
         let browserShown = !narrow && dock.session != nil

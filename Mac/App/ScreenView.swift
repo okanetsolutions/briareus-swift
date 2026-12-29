@@ -3,6 +3,7 @@ import SwiftUI
 
 /// The view for each screen.
 struct ScreenView: View {
+    @EnvironmentObject private var navigator: Navigator
     var screen: Screen
     var body: some View {
         switch screen {
@@ -10,7 +11,7 @@ struct ScreenView: View {
         case .newSession(let repo): NewSessionScreen(repo: repo)
         case .conversation(let id, let session): ConversationScreen(sessionID: id, initial: session)
         case .board(let repo): BoardScreen(repo: repo)
-        case .pull(let repo, let number, let stack, let summary): PullScreen(repo: repo, number: number, stack: stack, summary: summary)
+        case .pull(let repo, let number, let stack, let summary): PullScreen(repo: repo, number: number, stack: stack, summary: summary, navigator: navigator)
         case .pullFiles(let repo, let number): PullFilesScreen(repo: repo, number: number)
         case .issue(let repo, let issue): IssueScreen(repo: repo, issue: issue)
         case .usage: UsageScreen()

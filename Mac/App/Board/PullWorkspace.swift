@@ -1,3 +1,4 @@
+// Shares PR data and reads across windows while keeping each pane’s tab selection and hosted views.
 import Combine
 import AppKit
 import SwiftUI
@@ -17,64 +18,142 @@ enum PullTab: Int {
     }
 }
 
-/// A PR has one model and one hosting view per visited tab. Moving the host keeps SwiftUI state,
-/// scroll views and the Run tab's WKWebView together.
+/// One docked pane's selection and view state. A detached window temporarily holds one of these hosts.
 @MainActor
-final class PullWorkspace {
+final class PullPaneState: ObservableObject {
+    weak var navigator: Navigator?
+    @Published var tab = PullTab.body
+    var hosts: [PullTab: NSView] = [:]
+
+    init(_ navigator: Navigator) { self.navigator = navigator }
+}
+
+@MainActor
+final class PullWorkspace: ObservableObject {
     let model: PullModel
-    private var hosts: [PullTab: NSView] = [:]
+    private var panes: [ObjectIdentifier: PullPaneState] = [:]
+    private var detachedPanes: [PullTab: PullPaneState] = [:]
+    private var visible: Set<ObjectIdentifier> = []
+    @Published private(set) var runPane: PullPaneState?
+    private var runHost: NSView?
     private var reads: Task<Void, Never>?
     private var runLog: Task<Void, Never>?
     private var runWatch: AnyCancellable?
-    private var visible: Set<ObjectIdentifier> = []
 
-    init(model: PullModel) { self.model = model }
-
-    static func openRun(_ screen: Screen, stack: StackPosition?, summary: PullSummary) {
-        guard case let .pull(repo, number, _, _) = screen else { return }
-        let workspace = BoardModels.model(screen.id) {
-            PullWorkspace(model: PullModel(repo: repo, number: number, stack: stack, summary: summary))
+    init(model: PullModel) {
+        self.model = model
+        model.runForgotten = { [weak self] in
+            guard let self, !self.model.detachedTabs.contains(.run) else { return }
+            for pane in self.panes.values where pane.tab == .run { pane.tab = .body }
+            self.updateActivity()
         }
-        if DetachedWindows.shared.show(workspace, tab: .run) { return }
-        workspace.model.select(.run)
-        Navigator.shared.push(screen)
     }
 
-    func host(for tab: PullTab) -> NSView {
-        if let host = hosts[tab] { return host }
+    static func obtain(repo: String, number: Int, stack: StackPosition?, summary: PullSummary?) -> PullWorkspace {
+        BoardModels.model(Screen.pull(repo: repo, number: number, stack: nil, summary: nil).id) {
+            PullWorkspace(model: PullModel(repo: repo, number: number, stack: stack, summary: summary))
+        }
+    }
+
+    static func open(_ screen: Screen, tab: PullTab, stack: StackPosition? = nil, summary: PullSummary? = nil) {
+        guard case let .pull(repo, number, _, _) = screen else { return }
+        let workspace = obtain(repo: repo, number: number, stack: stack, summary: summary)
+        let navigator = Navigator.shared
+        if workspace.showDetached(tab) { return }
+        workspace.select(tab, in: workspace.pane(for: navigator))
+        navigator.push(screen)
+    }
+
+    func pane(for navigator: Navigator) -> PullPaneState {
+        panes = panes.filter { $0.value.navigator != nil }
+        let key = ObjectIdentifier(navigator)
+        if let pane = panes[key] { return pane }
+        let pane = PullPaneState(navigator)
+        panes[key] = pane
+        return pane
+    }
+
+    func host(for tab: PullTab, in pane: PullPaneState) -> NSView {
+        if let host = tab == .run ? runHost : pane.hosts[tab] { return host }
         let host = NSHostingView(rootView: PullTabContent(model: model, tab: tab)
             .environmentObject(Store.shared).foregroundStyle(Theme.ink).background(Theme.canvas).noWritingTools())
         host.sizingOptions = []
-        hosts[tab] = host
+        if tab == .run { runHost = host } else { pane.hosts[tab] = host }
         return host
     }
 
+    func shows(_ tab: PullTab, in pane: PullPaneState) -> Bool {
+        !isDetached(tab, from: pane) && (tab != .run || runPane === pane)
+    }
+
+    func isDetached(_ tab: PullTab, from pane: PullPaneState) -> Bool {
+        guard let source = detachedPanes[tab] else { return false }
+        return tab == .run || source === pane
+    }
+
+    func canMount(_ host: NSView, tab: PullTab, in pane: PullPaneState) -> Bool {
+        pane.tab == tab && shows(tab, in: pane) && (tab == .run ? runHost : pane.hosts[tab]) === host
+    }
+
+    func showDetached(_ tab: PullTab) -> Bool {
+        guard DetachedWindows.shared.show(self, tab: tab) else { return false }
+        if tab == .run { model.prepare(tab) }
+        return true
+    }
+
+    func select(_ tab: PullTab, in pane: PullPaneState) {
+        if isDetached(tab, from: pane), showDetached(tab) { return }
+        if tab == .run { runPane = pane }
+        pane.tab = tab
+        updateActivity()
+        model.prepare(tab)
+    }
+
     func show(in navigator: Navigator) {
+        let pane = pane(for: navigator)
         visible.insert(ObjectIdentifier(navigator))
-        model.appeared()
-        updateReads()
+        if pane.tab == .run && runPane == nil { runPane = pane }
+        updateActivity()
     }
 
     func hide(in navigator: Navigator) {
         visible.remove(ObjectIdentifier(navigator))
-        if visible.isEmpty { model.disappeared() }
-        updateReads()
+        updateActivity()
     }
 
-    func detach(_ tab: PullTab) {
+    func detach(_ tab: PullTab, from pane: PullPaneState) {
+        detachedPanes[tab] = pane
         model.detachedTabs.insert(tab)
-        if tab != model.tab { model.prepare(tab) }
-        updateReads()
+        updateActivity()
+        if tab != pane.tab || tab == .run { model.prepare(tab) }
     }
 
-    func attach(_ tab: PullTab) {
+    func attach(_ tab: PullTab, from source: PullPaneState, to destination: PullPaneState?) {
+        guard detachedPanes[tab] === source else { return }
+        if let destination {
+            if tab == .run {
+                runPane = destination
+            } else if source !== destination {
+                // The moved tab takes the destination slot. Keep its previous view in the source slot.
+                let displaced = destination.hosts[tab]
+                destination.hosts[tab] = source.hosts[tab]
+                source.hosts[tab] = displaced
+            }
+            destination.tab = tab
+        }
+        detachedPanes.removeValue(forKey: tab)
         model.detachedTabs.remove(tab)
-        if !model.shown { model.disappeared() }
+        updateActivity()
+    }
+
+    private func updateActivity() {
+        let tabs = visible.compactMap { panes[$0] }.filter { shows($0.tab, in: $0) }.map(\.tab)
+        model.showTabs(Set(tabs).union(model.detachedTabs))
         updateReads()
     }
 
     private func updateReads() {
-        if !model.shown && model.detachedTabs.isEmpty {
+        if visible.isEmpty && model.detachedTabs.isEmpty {
             reads?.cancel()
             reads = nil
             runWatch = nil
@@ -110,6 +189,7 @@ final class PullWorkspace {
 
 private struct PullTabContent: View {
     @ObservedObject var model: PullModel
+    @StateObject private var fileSelection = PullFilesSelection()
     let tab: PullTab
 
     var body: some View {
@@ -122,7 +202,7 @@ private struct PullTabContent: View {
                 ScrollView {
                     Group {
                         if tab == .files {
-                            PullFilesView(model: model.files, width: geo.size.width - 2 * Theme.paneMargin,
+                            PullFilesView(model: model.files, selection: fileSelection, width: geo.size.width - 2 * Theme.paneMargin,
                                           viewHeight: geo.size.height)
                         } else {
                             PullMain(model: model, tab: tab)
@@ -137,7 +217,6 @@ private struct PullTabContent: View {
         }
     }
 }
-
 
 extension PullModel {
     /// These links follow the navigator of the window displaying the tab.

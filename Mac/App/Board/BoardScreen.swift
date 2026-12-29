@@ -228,7 +228,7 @@ final class BoardModel: ObservableObject {
     /// ▶ Run opens the pull request on its Run tab.
     func openRun(_ pull: PullSummary) {
         let screen = Screen.pull(repo: repo, number: pull.number, stack: stack(of: pull)?.json, summary: pull.raw)
-        PullWorkspace.openRun(screen, stack: stack(of: pull), summary: pull)
+        PullWorkspace.open(screen, tab: .run, stack: stack(of: pull), summary: pull)
     }
     func openIssue(_ raw: JSON) { Navigator.shared.push(.issue(repo: repo, issue: raw)) }
 }

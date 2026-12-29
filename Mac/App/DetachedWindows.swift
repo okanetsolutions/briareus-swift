@@ -15,6 +15,9 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
     }
 
     private var entries: [Entry] = []
+    weak var mainSceneWindow: NSWindow?
+    private var reattach: Task<Void, Never>?
+    private weak var reattachingWindow: NSWindow?
 
     /// The pages that can have a window of their own.
     static func detachable(_ screen: Screen) -> Bool {
@@ -68,8 +71,9 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
     func open(_ workspace: PullWorkspace, tab: PullTab, from origin: Navigator, openMain: @escaping () -> Void) {
         if show(workspace, tab: tab) { return }
         let screen = Screen.pull(repo: workspace.model.repo, number: workspace.model.number, stack: nil, summary: nil)
-        workspace.detach(tab)
-        open([screen], panel: nil, pullTab: PullTabWindow(workspace: workspace, tab: tab, origin: origin, openMain: openMain))
+        let pane = workspace.pane(for: origin)
+        workspace.detach(tab, from: pane)
+        open([screen], panel: nil, pullTab: PullTabWindow(workspace: workspace, tab: tab, pane: pane, openMain: openMain))
     }
 
     private func open(_ stack: [Screen], panel: JSON?, pullTab: PullTabWindow?) {
@@ -112,25 +116,13 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
     /// The window's page, as it is, goes back to the main window's detail, and the window closes. A form with unsaved
     /// changes asks first, the window's own before the one it would replace: refusing either leaves both as they are.
     func dock(_ nav: Navigator) {
-        guard let i = entries.firstIndex(where: { $0.navigator === nav }), nav.formsAgree() else { return }
-        if let pullTab = entries[i].pullTab {
-            let source = entries.first { $0.navigator === pullTab.origin && $0.pullTab?.workspace !== pullTab.workspace }
-            let destination = source?.navigator ?? Navigator.main
-            let screen = nav.root
-            // Keep the destination's existing stack, including any form underneath this PR.
-            if destination.top == screen {
-                destination.narrowShowsDetail = true
-            } else {
-                destination.push(screen)
-            }
-            pullTab.workspace.model.tab = pullTab.tab
-            entries[i].window.close()
-            if let window = source?.window ?? BrowserWindows.mainWindow { front(window) }
-            else { pullTab.openMain() }
+        guard let source = entries.first(where: { $0.navigator === nav }), nav.formsAgree(), owns(source.window) else { return }
+        if let pullTab = source.pullTab {
+            dock(pullTab, from: source)
             return
         }
-        guard Navigator.main.formsAgree() else { return }
-        let w = entries[i].window, stack = nav.stack, panel = nav.panelSession
+        guard Navigator.main.formsAgree(), let i = entries.firstIndex(where: { $0.window === source.window }) else { return }
+        let w = source.window, stack = nav.stack, panel = nav.panelSession
         entries.remove(at: i)
         w.contentView = nil
         w.close()
@@ -143,13 +135,72 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
         }
     }
 
+    private func dock(_ pullTab: PullTabWindow, from source: Entry) {
+        cancelReattach()
+        let origin = entries.first { $0.navigator === pullTab.pane.navigator && $0.pullTab?.workspace !== pullTab.workspace }
+        let destination = origin?.navigator ?? Navigator.main
+        let sourceRevision = source.navigator.revision
+        let destinationRevision = destination.revision
+        if let window = origin?.window ?? mainSceneWindow, window.isVisible || window.isMiniaturized {
+            front(window)
+            if window.isVisible && !window.isMiniaturized {
+                finishDock(pullTab, source: source, destination: destination, window: window,
+                           revision: destinationRevision, sourceRevision: sourceRevision)
+                return
+            }
+        } else {
+            pullTab.openMain()
+        }
+
+        reattachingWindow = source.window
+        reattach = Task { [weak self] in
+            // A scene request can be delayed or cancelled. Keep the detached tab live throughout the wait.
+            guard let self else { return }
+            defer { if !Task.isCancelled { self.cancelReattach() } }
+            guard let window = await PullTabHandoff.waitForWindow({
+                origin?.window ?? self.mainSceneWindow
+            }, while: {
+                Store.shared.connected &&
+                self.entries.contains { $0.window === source.window } &&
+                source.navigator.revision == sourceRevision && destination.revision == destinationRevision
+            }) else { return }
+            self.finishDock(pullTab, source: source, destination: destination, window: window,
+                            revision: destinationRevision, sourceRevision: sourceRevision)
+        }
+    }
+
+    private func finishDock(_ pullTab: PullTabWindow, source: Entry, destination: Navigator, window: NSWindow,
+                            revision: Int, sourceRevision: Int) {
+        guard !Task.isCancelled, Store.shared.connected, source.navigator.revision == sourceRevision, owns(source.window),
+              window.isVisible, !window.isMiniaturized,
+              destination.receivePullTab(source.navigator.root, at: revision, while: {
+                  !Task.isCancelled && Store.shared.connected && source.navigator.revision == sourceRevision && owns(source.window) &&
+                  window.isVisible && !window.isMiniaturized
+              }),
+              source.navigator.revision == sourceRevision, owns(source.window),
+              window.isVisible, !window.isMiniaturized else { return }
+        front(window)
+        guard window.isVisible && !window.isMiniaturized else { return }
+        pullTab.workspace.attach(pullTab.tab, from: pullTab.pane, to: pullTab.workspace.pane(for: destination))
+        source.window.close()
+    }
+
+    private func cancelReattach() {
+        reattach?.cancel()
+        reattach = nil
+        reattachingWindow = nil
+    }
+
     /// The main window in front of the others, out of the Dock when it was there.
     func bringMainForward() {
         if let main = BrowserWindows.mainWindow { front(main) }
     }
 
     /// Signing out: every window goes.
-    func closeAll() { for e in entries { e.window.close() } }
+    func closeAll() {
+        cancelReattach()
+        for e in entries { e.window.close() }
+    }
 
     /// Closing the window drops its page, so a form there with unsaved changes asks first.
     func windowShouldClose(_ sender: NSWindow) -> Bool {
@@ -158,9 +209,10 @@ final class DetachedWindows: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         guard let w = notification.object as? NSWindow, let i = entries.firstIndex(where: { $0.window === w }) else { return }
+        if reattachingWindow === w { cancelReattach() }
         let entry = entries.remove(at: i)
         if let pullTab = entry.pullTab {
-            pullTab.workspace.attach(pullTab.tab)
+            pullTab.workspace.attach(pullTab.tab, from: pullTab.pane, to: nil)
             BoardModels.release(pullTab.workspace.model.id)
         }
         // The page goes with its window, and its polling with it.
@@ -193,7 +245,7 @@ private struct DetachedWindowView: View {
         HStack(spacing: 0) {
             Group {
                 if let pullTab, navigator.stack.count == 1, navigator.root.id == pullTab.workspace.model.id {
-                    DetachedPullTabView(workspace: pullTab.workspace, tab: pullTab.tab)
+                    DetachedPullTabView(workspace: pullTab.workspace, pane: pullTab.pane, tab: pullTab.tab)
                 } else {
                     DetailPane()
                 }
@@ -217,48 +269,22 @@ private struct DetachedWindowView: View {
 private struct PullTabWindow {
     let workspace: PullWorkspace
     let tab: PullTab
-    weak var origin: Navigator?
+    let pane: PullPaneState
     let openMain: () -> Void
 
     var title: String { "\(workspace.model.repo) #\(workspace.model.number) · \(tab.title)" }
 }
 
-private struct DetachedPullTabView: View {
-    let workspace: PullWorkspace
-    let tab: PullTab
-    @EnvironmentObject private var navigator: Navigator
-    @ObservedObject private var model: PullModel
 
-    init(workspace: PullWorkspace, tab: PullTab) {
-        self.workspace = workspace
-        self.tab = tab
-        model = workspace.model
-    }
+/// Registers the actual SwiftUI main scene as soon as AppKit gives it a window.
+struct MainWindowReference: NSViewRepresentable {
+    func makeNSView(context: Context) -> Probe { Probe() }
+    func updateNSView(_ view: Probe, context: Context) {}
 
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack {
-                if tab == .run {
-                    if model.serve.needsServing && !model.runPending {
-                        Button("Run") { model.prepare(.run) }
-                    }
-                    if !model.profiles.isEmpty { Button("Run · \(model.shownProfile ?? "")") { model.pickProfile() } }
-                    if let id = model.runTarget, Store.shared.supports("delete") {
-                        TrashButton(deleting: model.deletingRun == id, enabled: model.deletingRun == nil) { model.deleteServed() }
-                    }
-                }
-                Spacer()
-                Button { DetachedWindows.shared.dock(navigator) } label: {
-                    Label("Reattach Tab", systemImage: "rectangle.portrait.and.arrow.right")
-                }
-                .keyboardShortcut("d", modifiers: [.command, .option])
-            }
-            .padding(12)
-            if let error = model.error { Notice(message: error).padding(.horizontal, Theme.paneMargin) }
-            PullTabMount(host: workspace.host(for: tab)).frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in
-            if Navigator.shared === navigator { model.refresh(tab: tab) }
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { DetachedWindows.shared.mainSceneWindow = window }
         }
     }
 }

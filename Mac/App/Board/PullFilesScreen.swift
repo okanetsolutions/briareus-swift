@@ -6,6 +6,16 @@ import SwiftUI
 /// The scroll view the files are laid out in, so the tree can stay in view beside a long diff.
 let pullScrollSpace = "pullScroll"
 
+/// The current view keeps these choices while its host moves; other views can browse the same file data independently.
+@MainActor
+final class PullFilesSelection: ObservableObject {
+    @Published var collapsed: Set<String> = []
+    @Published var path: String?
+    @Published var wrap = true
+
+    func toggle(_ path: String) { if collapsed.contains(path) { collapsed.remove(path) } else { collapsed.insert(path) } }
+}
+
 @MainActor
 final class PullFilesModel: ObservableObject {
     let repo: String
@@ -14,9 +24,7 @@ final class PullFilesModel: ObservableObject {
     @Published private(set) var loading = false
     @Published private(set) var changed = false
     @Published private(set) var error: String?
-    @Published var collapsed: Set<String> = []
-    @Published var selectedPath: String?
-    @Published var wrap = true
+    let standaloneSelection = PullFilesSelection()
     private var confirmed = false
     private var retried = false
     private var task: Task<Void, Never>?
@@ -85,8 +93,8 @@ final class PullFilesModel: ObservableObject {
         return t
     }
     /// The chosen file follows its path across revisions; the first file is chosen until then.
-    var selected: Int? {
-        if let p = selectedPath, let i = list.files.firstIndex(where: { $0.filename == p }) { return i }
+    func selected(path: String?) -> Int? {
+        if let p = path, let i = list.files.firstIndex(where: { $0.filename == p }) { return i }
         return list.files.isEmpty ? nil : 0
     }
     func lines(_ file: PullFile) -> [DiffLine] {
@@ -95,12 +103,12 @@ final class PullFilesModel: ObservableObject {
         diffCache = (file.filename, file.patch, l)
         return l
     }
-    func toggle(_ path: String) { if collapsed.contains(path) { collapsed.remove(path) } else { collapsed.insert(path) } }
 }
 
 /// The Files changed tab, `width` wide; `viewHeight` is the pane's, which the tree's own scrolling is held to.
 struct PullFilesView: View {
     @ObservedObject var model: PullFilesModel
+    @ObservedObject var selection: PullFilesSelection
     var width: CGFloat
     var viewHeight: CGFloat
     @State private var frame: CGRect = .zero
@@ -136,7 +144,7 @@ struct PullFilesView: View {
 
     @ViewBuilder private var content: some View {
         let tree = model.tree
-        let rows = tree.rows(collapsed: model.collapsed)
+        let rows = tree.rows(collapsed: selection.collapsed)
         if width >= 720 {
             // Wide: the tree on the left, the diff on the right, as GitHub's `.pr-toolbar` layout. The tree stays in view
             // beside the diff and scrolls on its own, as GitHub's file tree does.
@@ -144,7 +152,7 @@ struct PullFilesView: View {
             let treeH = min(26 + CGFloat(rows.count) * 27, max(viewHeight - 24, 120))
             let stick = max(0, min(-frame.minY, frame.height - treeH))
             HStack(alignment: .top, spacing: 16) {
-                ScrollView(.vertical) { treeList(tree, rows, selected: model.selected) }
+                ScrollView(.vertical) { treeList(tree, rows, selected: model.selected(path: selection.path)) }
                     .frame(width: treeW, height: treeH)
                     .offset(y: stick)
                 diff.frame(maxWidth: .infinity, alignment: .leading)
@@ -152,7 +160,7 @@ struct PullFilesView: View {
             .frame(minHeight: treeH, alignment: .top)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(pullScrollSpace)) } action: { frame = $0 }
         } else {
-            treeList(tree, rows, selected: model.selected)
+            treeList(tree, rows, selected: model.selected(path: selection.path))
             Spacer().frame(height: 12)
             diff
         }
@@ -165,19 +173,19 @@ struct PullFilesView: View {
             if let head = model.list.headSha { RepoArchiveButton(repo: model.repo, ref: head).padding(.horizontal, 6).padding(.bottom, 5) }
             ForEach(rows, id: \.node) { row in
                 let node = tree.nodes[row.node]
-                TreeRow(node: node, indent: row.indent, open: !model.collapsed.contains(node.path),
+                TreeRow(node: node, indent: row.indent, open: !selection.collapsed.contains(node.path),
                         selected: node.file != nil && node.file == selected,
                         file: node.file.map { model.list.files[$0] }) {
-                    if let f = node.file { model.selectedPath = model.list.files[f].filename } else { model.toggle(node.path) }
+                    if let f = node.file { selection.path = model.list.files[f].filename } else { selection.toggle(node.path) }
                 }
             }
         }
     }
 
     @ViewBuilder private var diff: some View {
-        if let index = model.selected, index < model.list.files.count {
+        if let index = model.selected(path: selection.path), index < model.list.files.count {
             let file = model.list.files[index]
-            DiffBox(file: file, lines: model.lines(file), wrap: model.wrap) { model.wrap.toggle() }
+            DiffBox(file: file, lines: model.lines(file), wrap: selection.wrap) { selection.wrap.toggle() }
         }
     }
 }
@@ -245,7 +253,7 @@ struct PullFilesScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         Spacer().frame(height: 10)
-                        PullFilesView(model: model, width: geo.size.width - 2 * Theme.paneMargin, viewHeight: geo.size.height)
+                        PullFilesView(model: model, selection: model.standaloneSelection, width: geo.size.width - 2 * Theme.paneMargin, viewHeight: geo.size.height)
                         Spacer().frame(height: 16)
                     }
                     .padding(.horizontal, Theme.paneMargin)

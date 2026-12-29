@@ -3,21 +3,27 @@
 import SwiftUI
 
 struct PullScreen: View {
-    @EnvironmentObject private var navigator: Navigator
     @Environment(\.openWindow) private var openWindow
     @ObservedObject private var model: PullModel
+    @ObservedObject private var workspace: PullWorkspace
+    @ObservedObject private var pane: PullPaneState
+    /// The GitHub account serving the project, read on demand and kept while the screen lives.
     @StateObject private var githubAccount: ProjectGithubAccountModel
+    /// The top block's measured height, capped so the tab remains visible in short windows.
     @State private var topHeight: CGFloat = 0
-    private let workspace: PullWorkspace
+    private let navigator: Navigator
 
-    init(repo: String, number: Int, stack: JSON?, summary: JSON?) {
+    init(repo: String, number: Int, stack: JSON?, summary: JSON?, navigator: Navigator) {
         _githubAccount = StateObject(wrappedValue: ProjectGithubAccountModel(repo: repo))
-        workspace = BoardModels.model("pull:\(repo)#\(number)") {
-            PullWorkspace(model: PullModel(repo: repo, number: number, stack: stack.flatMap { StackPosition(restoring: $0) },
-                                           summary: summary.flatMap { PullSummary($0) }))
-        }
+        let workspace = PullWorkspace.obtain(repo: repo, number: number, stack: stack.flatMap { StackPosition(restoring: $0) },
+                                             summary: summary.flatMap { PullSummary($0) })
+        self.workspace = workspace
+        self.navigator = navigator
+        pane = workspace.pane(for: navigator)
         model = workspace.model
     }
+
+    private func refresh() { model.refresh(tab: workspace.shows(pane.tab, in: pane) ? pane.tab : nil) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -38,7 +44,7 @@ struct PullScreen: View {
         .onAppear { workspace.show(in: navigator) }
         .onDisappear { workspace.hide(in: navigator); BoardModels.release(model.id) }
         .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in
-            if Navigator.shared === navigator { model.refresh() }
+            if Navigator.shared === navigator { refresh() }
         }
     }
 
@@ -58,9 +64,9 @@ struct PullScreen: View {
             }
             Spacer().frame(height: 10)
         }
-        PullHeader(model: model, width: w - 8).padding(.horizontal, 4)
+        PullHeader(model: model, width: w - 8, refresh: refresh).padding(.horizontal, 4)
         Spacer().frame(height: 12)
-        PullTabs(model: model, openTab: openTab).padding(.horizontal, 4)
+        PullTabs(model: model, selection: pane.tab, runHere: workspace.shows(.run, in: pane), select: { workspace.select($0, in: pane) }, openTab: openTab).padding(.horizontal, 4)
         Spacer().frame(height: 18)
     }
 
@@ -71,13 +77,19 @@ struct PullScreen: View {
     }
 
     @ViewBuilder private func content(_ width: CGFloat) -> some View {
-        if model.detachedTabs.contains(model.tab) {
+        if !workspace.shows(pane.tab, in: pane) {
+            let detached = workspace.isDetached(pane.tab, from: pane)
             VStack(spacing: 10) {
-                Text("\(model.tab.title) is open in a separate window.").foregroundStyle(Theme.muted)
-                Button("Show Window") { openTab(model.tab) }
+                EmptyNote(title: "\(pane.tab.title) is open in another window.")
+                    .fixedSize(horizontal: true, vertical: false)
+                Button(detached ? "Show Window" : "Show Run Here") {
+                    if detached { _ = workspace.showDetached(pane.tab) }
+                    else { workspace.select(pane.tab, in: pane) }
+                }
+                .dashButton(.bordered)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if model.tab == .files || model.tab == .run {
+        } else if pane.tab == .files || pane.tab == .run {
             tabContent
         } else if width >= 880 {
             HStack(alignment: .top, spacing: 0) {
@@ -93,7 +105,9 @@ struct PullScreen: View {
     }
 
     private var tabContent: some View {
-        PullTabMount(host: workspace.host(for: model.tab))
+        let tab = pane.tab
+        let host = workspace.host(for: tab, in: pane)
+        return PullTabMount(host: host) { workspace.canMount(host, tab: tab, in: pane) }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -113,6 +127,8 @@ struct PullScreen: View {
 private struct PullHeader: View {
     @ObservedObject var model: PullModel
     var width: CGFloat
+
+    let refresh: () -> Void
 
     var body: some View {
         let row = model.boardRow
@@ -153,7 +169,7 @@ private struct PullHeader: View {
 
     private var toolbar: some View {
         HStack(spacing: 6) {
-            GlyphButton(glyph: "arrow.clockwise", title: "Refresh") { model.refresh() }.disabled(model.readingPull)
+            GlyphButton(glyph: "arrow.clockwise", title: "Refresh") { refresh() }.disabled(model.readingPull)
             if model.canEdit {
                 Button(model.editing ? "Saving…" : "Edit") { model.editDetails() }.dashButton(.bordered).disabled(model.editing || model.pullBody == nil)
                     .help("Edit the title and description")
@@ -314,6 +330,9 @@ private struct StackRow: View {
 /// and the diffstat at the right.
 private struct PullTabs: View {
     @ObservedObject var model: PullModel
+    let selection: PullTab
+    let runHere: Bool
+    let select: (PullTab) -> Void
     let openTab: (PullTab) -> Void
     @ObservedObject private var store = Store.shared
 
@@ -347,8 +366,8 @@ private struct PullTabs: View {
 
     private func tab(_ glyph: UInt32, _ title: String, _ count: String?, _ t: PullTab) -> some View {
         HStack(spacing: 0) {
-            TabNavItem(glyph: Glyph.symbol(glyph), title: title, count: count, active: model.tab == t) {
-                if model.detachedTabs.contains(t) { openTab(t) } else { model.select(t) }
+            TabNavItem(glyph: Glyph.symbol(glyph), title: title, count: count, active: selection == t) {
+                select(t)
             }
             windowButton(t)
         }
@@ -357,7 +376,7 @@ private struct PullTabs: View {
     /// With run profiles, the tab names the one chosen and, once open, picks another. Inside the open tab, at its left end,
     /// a trash button deletes the run's session, and the workspace serving it with it.
     @ViewBuilder private var runTab: some View {
-        let on = model.tab == .run && !model.detachedTabs.contains(.run)
+        let on = selection == .run && runHere
         let title = model.profiles.isEmpty ? "Run" : "Run · \(model.shownProfile ?? "") ▾"
         HStack(spacing: 0) {
             if on, let target = model.runTarget, store.supports("delete") {
@@ -370,7 +389,7 @@ private struct PullTabs: View {
                 RunTabLabel(title: title) { model.pickProfile() }
             } else {
                 TabNavItem(glyph: Glyph.symbol(0xE768), title: title, active: on) {
-                    if model.detachedTabs.contains(.run) { openTab(.run) } else { model.select(.run) }
+                    select(.run)
                 }
             }
             windowButton(.run)
@@ -383,8 +402,7 @@ private struct PullTabs: View {
         return Button { openTab(tab) } label: {
             Image(systemName: detached ? "macwindow" : "macwindow.badge.plus")
         }
-        .buttonStyle(.borderless)
-        .foregroundStyle(Theme.muted)
+        .buttonStyle(IconButtonStyle())
         .help(label)
         .accessibilityLabel(label)
     }
@@ -453,81 +471,5 @@ struct TrashButton: View {
         .disabled(!enabled)
         .onHover { hovered = $0 }
         .help("Delete")
-    }
-}
-
-// MARK: - Run
-
-/// The Run tab: the browser's area under its address bar, down to the bottom of the pane, with what is happening written
-/// in it until the page is up.
-struct RunArea: View {
-    @ObservedObject var model: PullModel
-    @StateObject private var feedback = PreviewFeedback()
-
-    var body: some View {
-        let browser = model.browser
-        let page = model.runURL != nil && !model.runBusy && browser != nil && browser?.error == nil
-        VStack(alignment: .leading, spacing: 0) {
-            if let e = model.runError { Notice(message: e).padding(.horizontal, 4).padding(.bottom, 10) }
-            if page, let e = model.serveError {
-                Text(e).font(Theme.footnote).foregroundStyle(Theme.danger).lineLimit(1).truncationMode(.tail).padding(.horizontal, 4).padding(.bottom, 10)
-            }
-            if model.runURL != nil && !model.runBusy { RunBrowserBar(browser: browser, url: model.runURL, session: model.runSession, feedback: feedback) }
-            ZStack(alignment: .topLeading) {
-                if let browser, page {
-                    BrowserView(browser: browser).opacity(browser.ready ? 1 : 0)
-                    if let s = model.runSession { PreviewFeedbackLayer(feedback: feedback, browser: browser, session: s) }
-                }
-                if !(page && browser?.ready == true) { status }
-            }
-            .frame(maxWidth: .infinity, minHeight: 320, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .task(id: "\(model.runURL ?? "")|\(model.runBusy)|\(browser == nil)") { model.ensureBrowser() }
-    }
-
-    private func statusText(_ error: String?) -> String? {
-        if let error { return error }
-        if model.runBusy && model.runURL != nil { return model.runAsked.map { "Restarting with profile \($0)…" } ?? "Serving it again…" }
-        if model.runURL != nil { return "Starting the browser…" }
-        if model.runBusy && model.runSession != nil { return "Serving it…" }
-        // Once the setup's console has lines it says what is happening; until then, a line saying what is coming.
-        if model.log.lines.isEmpty { return "Preparing a workspace for this pull request and serving it with the project’s run commands. This can take a few minutes…" }
-        return nil
-    }
-
-    @ViewBuilder private var status: some View {
-        let browser = model.browser
-        let error: String? = model.runBusy ? nil : model.runURL == nil ? model.serveError : browser?.error
-        let text = statusText(error)
-        VStack(alignment: .leading, spacing: 0) {
-            if let text {
-                Text(text).font(Theme.body).foregroundStyle(error != nil ? Theme.danger : Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            if model.runURL == nil && model.serveError != nil && !model.runBusy {
-                Button("▶ Try again") { model.runStart() }.dashButton(.bordered).padding(.top, 10)
-            } else if error != nil && model.runURL != nil {
-                Button("Open in your browser instead ↗") { openWebURL(model.pageURL) }.buttonStyle(.plain).font(Theme.body).foregroundStyle(Theme.accent).padding(.top, 8)
-            }
-            // The setup as it happens, its latest lines filling what is left of the area, as a terminal does.
-            if !model.log.lines.isEmpty && (model.runBusy || model.runURL == nil) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(model.log.lines.enumerated()), id: \.offset) { _, l in
-                            Text(l.text).font(Theme.monoSmall).foregroundStyle(l.isError ? Theme.danger : Theme.muted)
-                                .lineLimit(1).truncationMode(.tail).frame(height: 17, alignment: .leading)
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .defaultScrollAnchor(.bottom)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.sunken))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
-                .padding(.top, 12)
-                .frame(maxHeight: .infinity, alignment: .top)
-            }
-        }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

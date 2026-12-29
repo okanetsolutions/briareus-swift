@@ -1,13 +1,17 @@
+// Mounts an existing AppKit view while a PR tab moves between its pane and a window.
 import AppKit
 import SwiftUI
 
 /// Hosts are owned by the workspace. A disappearing mount can remove only its own child.
 struct PullTabMount: NSViewRepresentable {
     let host: NSView
+    var canMount: () -> Bool = { true }
 
     func makeNSView(context: Context) -> Container { Container() }
 
-    func updateNSView(_ container: Container, context: Context) { container.mount(host) }
+    func updateNSView(_ container: Container, context: Context) {
+        if canMount() { container.mount(host) } else { container.unmount() }
+    }
 
     static func dismantleNSView(_ container: Container, coordinator: ()) { container.unmount() }
 
@@ -22,5 +26,21 @@ struct PullTabMount: NSViewRepresentable {
         }
 
         func unmount() { subviews.forEach { $0.removeFromSuperview() } }
+    }
+}
+
+/// Waits for SwiftUI's scene to produce an on-screen destination while the caller retains the source.
+@MainActor
+enum PullTabHandoff {
+    static func waitForWindow(_ destination: () -> NSWindow?, while valid: () -> Bool,
+                              timeout: Duration = .seconds(5)) async -> NSWindow? {
+        let clock = ContinuousClock()
+        let deadline = clock.now + timeout
+        while !Task.isCancelled && valid() {
+            if let window = destination(), window.isVisible && !window.isMiniaturized { return window }
+            guard clock.now < deadline else { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return nil
     }
 }

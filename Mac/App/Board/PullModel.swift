@@ -37,12 +37,9 @@ final class PullModel: ObservableObject {
     /// Update branch is under way, and what GitHub was asked to do once it took the request.
     @Published var updatingBranch = false
     @Published var branchNote: String?
-    @Published var tab = PullTab.body
     @Published var detachedTabs: Set<PullTab> = []
-
-    private func shows(_ candidate: PullTab) -> Bool {
-        detachedTabs.contains(candidate) || (shown && tab == candidate)
-    }
+    private var activeTabs: Set<PullTab> = []
+    var runForgotten: (() -> Void)?
     /// The description, from `pull_description` when `pull` leaves it out.
     @Published var descriptionBody: String?
     @Published var descriptionAuthor: String?
@@ -53,7 +50,7 @@ final class PullModel: ObservableObject {
     private var pullGen = 0
     /// Goes up with Refresh, so what the page's items read on their own is read again too.
     private(set) var refreshes = 0
-    var dialogOpen = false, shown = false
+    var dialogOpen = false
     /// The projects of the issues it closes, for the sidebar's Projects item (IssueProjects.swift).
     lazy var issueProjects = IssueProjectsReader(repo: repo, linked: { [weak self] in self?.linkedIssues() ?? [] },
                                                  changed: { [weak self] in self?.objectWillChange.send() })
@@ -72,7 +69,7 @@ final class PullModel: ObservableObject {
     var serveError: String? { serve.error }
     var runBusy: Bool { serve.busy }
     /// Waits for the Sessions list, in case a Run already serves this pull request.
-    private(set) var runPending = false
+    @Published private(set) var runPending = false
     /// The project's run profiles, the default first.
     @Published var profiles: [String] = []
     private var profilesRead = false, readingProfiles = false
@@ -149,7 +146,7 @@ final class PullModel: ObservableObject {
         if Store.shared.supports("pulls") { Task { await loadRows() } }
         if Store.shared.canManage && Store.shared.supports("actions") { Task { await loadActions() } }
         if Store.shared.supports("sessions") { Task { await loadSessions() } }
-        if shows(.conversation) { convLoad() }
+        if activeTabs.contains(.conversation) { convLoad() }
         let args: JSON = ["repo": .string(repo), "pr": JSON(number)]
         let r = await boardCall("pull", args)
         guard gen == pullGen else { return nil }
@@ -234,7 +231,7 @@ final class PullModel: ObservableObject {
 
     func refresh(tab target: PullTab? = nil) {
         // F5 on the Run tab reloads the page, as in a browser.
-        if (target ?? tab) == .run, let browser { browser.reload(); return }
+        if target == .run, let browser { browser.reload(); return }
         // Refreshing is how an uncertain start is checked: its conversation is listed in the Sessions tab if it began.
         uncertain = false; writeError = nil; editError = nil; branchNote = nil
         bodyRead = false; issueProjects.reset()
@@ -243,23 +240,15 @@ final class PullModel: ObservableObject {
         if files.started { files.refresh() }
     }
 
-    /// The screen came into view: the profiles, the open tab's reads.
-    func appeared() {
-        shown = true
+    func showTabs(_ tabs: Set<PullTab>) {
+        let added = tabs.subtracting(activeTabs), removed = activeTabs.subtracting(tabs)
+        activeTabs = tabs
         profilesLoad()
-        if shows(.files) { files.load() }
-        if shows(.conversation) { convLoad() }
+        if added.contains(.files) { files.load() }
+        if added.contains(.conversation) { convLoad() }
+        if removed.contains(.files) { files.cancel() }
+        if removed.contains(.conversation) { convCancel() }
         ensureBrowser()
-    }
-    func disappeared() {
-        shown = false
-        if !shows(.files) { files.cancel() }
-        if !shows(.conversation) { convCancel() }
-    }
-
-    func select(_ t: PullTab) {
-        tab = t
-        prepare(t)
     }
 
     func prepare(_ t: PullTab) {
@@ -464,7 +453,7 @@ final class PullModel: ObservableObject {
         serve.forget()
         logSession = nil; log.clear()
         setBrowser(nil)
-        if tab == .run { tab = .body }
+        runForgotten?()
     }
     private func setBrowser(_ b: Browser?) {
         browser = b
@@ -531,7 +520,7 @@ final class PullModel: ObservableObject {
     /// The browser starts once the tab is first on show with an address, and once the service token that lets it past
     /// Cloudflare Access has been read.
     func ensureBrowser() {
-        guard shows(.run), let url = runURL, !runBusy, browser == nil else { return }
+        guard activeTabs.contains(.run), let url = runURL, !runBusy, browser == nil else { return }
         if !accessRead && Store.shared.supports("preview_access") {
             guard !readingAccess else { return }
             readingAccess = true
