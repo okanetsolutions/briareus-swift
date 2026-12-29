@@ -38,6 +38,7 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         super.init()
         preview?.changed = { [weak self] in self?.waiting = $0 }
         preview?.open = { [weak self] in self?.open($0) }
+        preview?.stop = { [weak self] in self?.webView.stopLoading() }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         observations = [
@@ -76,8 +77,10 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     var showing: Bool { ready && waiting == .clear }
     /// The Run tab is on show and serves (true), or is hidden or restarting (false), when nothing is tried again.
     func watch(_ on: Bool) { preview?.watch(on) }
-    /// The button beside the message of a run that stopped being tried.
-    func proceed() { preview?.proceed(pageBelow: ready) }
+    /// There is something to reload: a page, or a run that does not answer.
+    var started: Bool { ready || waiting != .clear }
+    /// Back to the page still loaded under the message, giving up on the one that does not answer.
+    func showPage() { preview?.left(); webView.stopLoading() }
 
     private func request(for r: URLRequest) -> URLRequest {
         guard let access, let u = r.url?.absoluteString, previewAccessApplies(url: u, hostSuffix: access.hostSuffix) else { return r }
@@ -107,16 +110,9 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { ready = true }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error, loaded: true) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error, loaded: false) }
-    /// `loaded`: the page had begun to show, so it is not one to try again by itself.
+    /// `loaded`: the page had begun to show.
     private func fail(_ e: Error, loaded: Bool) {
-        let ns = e as NSError
-        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
-        if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return }   // frame load interrupted by a policy change
-        if !loaded, ns.domain == NSURLErrorDomain, let preview {
-            let failed = (ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
-            guard preview.ended(.unreachable(code: ns.code), at: failed) else { return }
-        }
-        preview?.left()
+        if navigationGaveWay(e) || preview?.failed(e, loaded: loaded) == false { return }
         error = e.localizedDescription
     }
     /// A run's page that is not up is not shown: the tab says so in its place (`waiting`) and tries again.
@@ -130,7 +126,8 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         decisionHandler(response.canShowMIMEType ? .allow : .cancel)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if preview?.interrupted() != true { webView.reload() }
+        // With a message in its place, the page under it is gone; the next one to load is the run's.
+        if preview?.interrupted() == true { ready = false } else { webView.reload() }
     }
 
     // MARK: WKUIDelegate

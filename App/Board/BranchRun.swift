@@ -312,7 +312,7 @@ struct BranchRunScreen: View {
             Menu {
                 Section {
                     Button { model.refresh() } label: { Label(model.browser != nil ? "Reload page" : "Try again", systemImage: "arrow.clockwise") }
-                        .disabled(model.busy || (model.browser != nil && !(model.browser?.ready ?? false)))
+                        .disabled(model.busy || (model.browser != nil && !(model.browser?.started ?? false)))
                     if safeWebURL(model.pageURL) {
                         Button { boardOpenWeb(model.pageURL) } label: { Label("Open page in Safari", systemImage: "safari") }
                     }

@@ -32,14 +32,15 @@ struct RunWaitingNote: View {
     var address: String?
 
     var body: some View {
-        let action = browser.waiting.actionTitle
+        let state = browser.waiting
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                if action == nil { ProgressView().controlSize(.small) }
-                Text(browser.waiting.message ?? "").font(Theme.body).foregroundStyle(action != nil ? Theme.danger : Theme.muted)
+                if state.isRetrying { ProgressView().controlSize(.small) }
+                Text(state.message ?? "").font(Theme.body).foregroundStyle(state.isRetrying ? Theme.muted : Theme.danger)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let action { Button(action) { browser.proceed() }.dashButton(.bordered) }
+            if state.offersRetry(pageBelow: browser.ready) { Button("Try again") { browser.reload() }.dashButton(.bordered) }
+            if state.offersPage(pageBelow: browser.ready) { Button("Back to the page") { browser.showPage() }.dashButton(.bordered) }
             Button("Open in your browser instead ↗") { openWebURL(address) }.buttonStyle(.plain).font(Theme.body).foregroundStyle(Theme.accent)
         }
         .padding(.horizontal, 4)

@@ -44,6 +44,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         super.init()
         preview?.changed = { [weak self] in self?.waiting = $0 }
         preview?.open = { [weak self] in self?.open($0) }
+        preview?.stop = { [weak self] in self?.webView.stopLoading() }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         observations = [
@@ -85,9 +86,12 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     var showing: Bool { ready && waiting == .clear }
     /// The Run tab is on show and serves (true), or is hidden or restarting (false), when nothing is tried again.
     func watch(_ on: Bool) { preview?.watch(on) }
-    /// The button beside the message of a run that stopped being tried.
-    func proceed() { preview?.proceed(pageBelow: ready) }
-    func goBack() { preview?.left(); webView.goBack() }
+    /// There is something to reload: a page, or a run that does not answer.
+    var started: Bool { ready || waiting != .clear }
+    /// Back to the page still loaded under the message, giving up on the one that does not answer.
+    func showPage() { preview?.left(); webView.stopLoading() }
+    /// The page under the message is the one before the one that does not answer.
+    func goBack() { if waiting != .clear { showPage() } else { webView.goBack() } }
     func goForward() { preview?.left(); webView.goForward() }
 
     private func request(for r: URLRequest) -> URLRequest {
@@ -120,16 +124,9 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { ready = true }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error, loaded: true) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error, loaded: false) }
-    /// `loaded`: the page had begun to show, so it is not one to try again by itself.
+    /// `loaded`: the page had begun to show.
     private func fail(_ e: Error, loaded: Bool) {
-        let ns = e as NSError
-        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
-        if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return }   // frame load interrupted by a policy change
-        if !loaded, ns.domain == NSURLErrorDomain, let preview {
-            let failed = (ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL)?.absoluteString
-            guard preview.ended(.unreachable(code: ns.code), at: failed) else { return }
-        }
-        preview?.left()
+        if navigationGaveWay(e) || preview?.failed(e, loaded: loaded) == false { return }
         error = e.localizedDescription
     }
     /// A run's page that is not up is not shown: the tab says so in its place (`waiting`) and tries again.
@@ -143,7 +140,8 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         decisionHandler(response.canShowMIMEType ? .allow : .cancel)
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if preview?.interrupted() != true { webView.reload() }
+        // With a message in its place, the page under it is gone; the next one to load is the run's.
+        if preview?.interrupted() == true { ready = false } else { webView.reload() }
     }
 
     // MARK: WKUIDelegate
@@ -225,9 +223,9 @@ private struct LiveRunBrowserBar: View {
     var body: some View {
         let ready = browser.ready
         HStack(spacing: 2) {
-            BarIcon(symbol: "arrow.left", tip: "Back", enabled: ready && browser.canGoBack) { browser.goBack() }
+            BarIcon(symbol: "arrow.left", tip: "Back", enabled: ready && (browser.canGoBack || browser.waiting != .clear)) { browser.goBack() }
             BarIcon(symbol: Glyph.symbol(0xE72A), tip: "Forward", enabled: ready && browser.canGoForward) { browser.goForward() }
-            BarIcon(symbol: Glyph.symbol(0xE72C), tip: "Reload the page", enabled: ready) { browser.reload() }
+            BarIcon(symbol: Glyph.symbol(0xE72C), tip: "Reload the page", enabled: browser.started) { browser.reload() }
             HStack(spacing: 8) {
                 Image(systemName: shown?.hasPrefix("https://") == true ? "lock.fill" : Glyph.symbol(0xE774))
                     .font(.system(size: 11)).foregroundStyle(Theme.muted).frame(width: 16)
@@ -256,7 +254,7 @@ private struct LiveRunBrowserBar: View {
 
     /// Enter opens the typed address once the browser is up; until then the address can be copied, not opened.
     private func go() {
-        guard browser.ready else { return }
+        guard browser.started else { return }
         guard let u = browserAddress(address) else { invalid = true; NSSound.beep(); return }
         browser.load(u)
         focused = false

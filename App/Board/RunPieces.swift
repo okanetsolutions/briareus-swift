@@ -33,13 +33,14 @@ struct RunWaitingNote: View {
     let address: String?
 
     var body: some View {
-        let action = browser.waiting.actionTitle
+        let state = browser.waiting
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                if action == nil { ProgressView() }
-                Text(browser.waiting.message ?? "").font(.callout).foregroundStyle(action != nil ? Theme.danger : .secondary)
+                if state.isRetrying { ProgressView() }
+                Text(state.message ?? "").font(.callout).foregroundStyle(state.isRetrying ? .secondary : Theme.danger)
             }
-            if let action { Button(action) { browser.proceed() }.buttonStyle(.bordered) }
+            if state.offersRetry(pageBelow: browser.ready) { Button("Try again") { browser.reload() }.buttonStyle(.bordered) }
+            if state.offersPage(pageBelow: browser.ready) { Button("Back to the page") { browser.showPage() }.buttonStyle(.bordered) }
             Button { boardOpenWeb(address) } label: { Label("Open in Safari instead", systemImage: "safari") }
         }
         .padding(.horizontal, 16).padding(.top, 8)

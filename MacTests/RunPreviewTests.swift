@@ -66,8 +66,8 @@ final class RunPreviewTests: XCTestCase {
     func testTriesUntilItAnswers() {
         var p = failing()
         XCTAssertEqual(p.state, .retrying(bad))
-        XCTAssertEqual(p.due(), served + "/")
-        XCTAssertNil(p.due())   // one try at a time
+        XCTAssertEqual(p.due(now: start + 4), served + "/")
+        XCTAssertNil(p.due(now: start + 5))   // one try at a time
         XCTAssertEqual(p.ended(ok, at: served + "/", now: start + 4), .show)
         XCTAssertEqual(p.state, .clear)
         XCTAssertNil(p.due())
@@ -75,11 +75,12 @@ final class RunPreviewTests: XCTestCase {
 
     func testStopsWhenTimeRunsOutAndStartsOver() {
         var p = failing()
-        _ = p.due()
+        _ = p.due(now: start + 4)
         XCTAssertEqual(p.ended(bad, at: nil, now: start + RunPreview.limit), .stop(.timedOut))
         XCTAssertEqual(p.state, .stopped(bad, .timedOut))
         XCTAssertNil(p.due())
-        XCTAssertNotNil(p.state.actionTitle)
+        XCTAssertTrue(p.state.offersRetry(pageBelow: false))
+        XCTAssertTrue(p.state.offersRetry(pageBelow: true))
         XCTAssertTrue(p.state.message?.contains("502") == true)
         XCTAssertEqual(p.again(now: start + 500), served + "/")
         XCTAssertEqual(p.ended(bad, at: nil, now: start + 510), .retry)
@@ -102,6 +103,8 @@ final class RunPreviewTests: XCTestCase {
         p.navigating(to: served + "/orders", method: "POST")
         XCTAssertEqual(p.ended(bad, at: served + "/orders"), .stop(.notRepeated))
         XCTAssertNil(p.due())
+        XCTAssertFalse(p.state.offersRetry(pageBelow: true))
+        XCTAssertTrue(p.state.offersRetry(pageBelow: false))
         XCTAssertNil(p.watch(false))
         XCTAssertNil(p.watch(true))
         // Starting over opens the served address, not the form's.
@@ -164,15 +167,60 @@ final class RunPreviewTests: XCTestCase {
     }
 
     @MainActor
-    func testGoingOnFromAFormShowsThePageItWasSentFrom() {
+    func testATryThatNeverEndsIsDroppedWhenTimeIsUp() async throws {
+        let retrier = PreviewRetrier(served: served, interval: 0.01, limit: 0.1)
+        var opened = 0, stopped = 0
+        retrier.open = { _ in opened += 1 }
+        retrier.stop = { stopped += 1 }
+        retrier.watch(true)
+        XCTAssertFalse(retrier.ended(bad, at: served))
+        for _ in 0..<200 where retrier.preview.state.isRetrying { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(retrier.preview.state, .stopped(bad, .timedOut))
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(stopped, 1)
+        XCTAssertTrue(retrier.again())
+        XCTAssertEqual(opened, 2)
+        XCTAssertTrue(retrier.preview.state.isRetrying)
+        retrier.watch(false)
+    }
+
+    @MainActor
+    func testADeadPageIsReloadedOnlyWhenNothingIsBeingTried() async throws {
+        let retrier = PreviewRetrier(served: served, interval: 0.01)
+        var opened = 0
+        retrier.open = { _ in opened += 1 }
+        XCTAssertFalse(retrier.interrupted())
+        retrier.watch(true)
+        XCTAssertFalse(retrier.ended(bad, at: served))
+        for _ in 0..<200 where opened < 1 { try await Task.sleep(nanoseconds: 10_000_000) }
+        // The try that was out died with it, so the next one is due.
+        XCTAssertTrue(retrier.interrupted())
+        for _ in 0..<200 where opened < 2 { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertEqual(opened, 2)
+        retrier.watch(false)
+    }
+
+    @MainActor
+    func testWhichFailuresTheBrowserSaysItself() {
         let retrier = PreviewRetrier(served: served)
-        var opened: [String] = []
-        retrier.open = { opened.append($0) }
-        retrier.navigating(to: served + "/orders", method: "POST")
-        XCTAssertFalse(retrier.ended(bad, at: served + "/orders"))
-        retrier.proceed(pageBelow: true)
+        func error(_ code: Int, domain: String = NSURLErrorDomain, at url: String) -> NSError {
+            NSError(domain: domain, code: code, userInfo: [NSURLErrorFailingURLErrorKey: URL(string: url)!])
+        }
+        XCTAssertFalse(retrier.failed(error(NSURLErrorCannotFindHost, at: served), loaded: false))
+        XCTAssertTrue(retrier.preview.state.isRetrying)
+        XCTAssertTrue(retrier.failed(error(NSURLErrorNetworkConnectionLost, at: served), loaded: true))
         XCTAssertEqual(retrier.preview.state, .clear)
-        XCTAssertEqual(opened, [])
-        XCTAssertFalse(retrier.again())
+        XCTAssertTrue(retrier.failed(error(NSURLErrorCannotFindHost, at: "https://other.example/"), loaded: false))
+        XCTAssertTrue(retrier.failed(error(1, domain: "Other", at: served), loaded: false))
+        XCTAssertTrue(navigationGaveWay(error(NSURLErrorCancelled, at: served)))
+        XCTAssertTrue(navigationGaveWay(error(102, domain: "WebKitErrorDomain", at: served)))
+        XCTAssertFalse(navigationGaveWay(error(NSURLErrorTimedOut, at: served)))
+    }
+
+    func testTheLoadedPageCanAlwaysBeGoneBackTo() {
+        XCTAssertTrue(RunPreview.State.retrying(bad).offersPage(pageBelow: true))
+        XCTAssertTrue(RunPreview.State.stopped(bad, .timedOut).offersPage(pageBelow: true))
+        XCTAssertFalse(RunPreview.State.stopped(bad, .timedOut).offersPage(pageBelow: false))
+        XCTAssertFalse(RunPreview.State.clear.offersPage(pageBelow: true))
     }
 }
