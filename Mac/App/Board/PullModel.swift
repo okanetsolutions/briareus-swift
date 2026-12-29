@@ -466,7 +466,7 @@ final class PullModel: ObservableObject {
         if tab == .run { tab = .body }
     }
     private func setBrowser(_ b: Browser?) {
-        browser = b
+        browser?.watch(false); browser = b
         browserSink = b?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
     private func profilesLoad() {
@@ -547,7 +547,7 @@ final class PullModel: ObservableObject {
             }
             return
         }
-        let b = Browser(profile: "preview", access: access)
+        let b = Browser(profile: "preview", access: access, served: url)
         setBrowser(b)
         b.load(url)
     }

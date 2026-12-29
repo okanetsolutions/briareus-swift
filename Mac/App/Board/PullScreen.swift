@@ -496,13 +496,15 @@ private struct RunArea: View {
             if model.runURL != nil && !model.runBusy { RunBrowserBar(browser: browser, url: model.runURL, session: model.runSession, feedback: feedback) }
             ZStack(alignment: .topLeading) {
                 if let browser, page {
-                    BrowserView(browser: browser).opacity(browser.ready ? 1 : 0)
-                    if let s = model.runSession { PreviewFeedbackLayer(feedback: feedback, browser: browser, session: s) }
+                    BrowserView(browser: browser).opacity(browser.showing ? 1 : 0)
+                    if browser.showing, let s = model.runSession { PreviewFeedbackLayer(feedback: feedback, browser: browser, session: s) }
                 }
-                if !(page && browser?.ready == true) { status }
+                if let browser, page, browser.waiting != .clear { RunWaitingNote(browser: browser, address: model.pageURL) }
+                else if !(page && browser?.showing == true) { status }
             }
             .frame(maxWidth: .infinity, minHeight: 320, maxHeight: .infinity, alignment: .topLeading)
         }
+        .watchesPreview(browser, serving: !model.runBusy)
         .task(id: "\(model.runURL ?? "")|\(model.runBusy)|\(browser == nil)|\(model.tab == .run)") { model.ensureBrowser() }
     }
 
@@ -531,21 +533,7 @@ private struct RunArea: View {
             }
             // The setup as it happens, its latest lines filling what is left of the area, as a terminal does.
             if !model.log.lines.isEmpty && (model.runBusy || model.runURL == nil) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(model.log.lines.enumerated()), id: \.offset) { _, l in
-                            Text(l.text).font(Theme.monoSmall).foregroundStyle(l.isError ? Theme.danger : Theme.muted)
-                                .lineLimit(1).truncationMode(.tail).frame(height: 17, alignment: .leading)
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .defaultScrollAnchor(.bottom)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.sunken))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
-                .padding(.top, 12)
-                .frame(maxHeight: .infinity, alignment: .top)
+                RunLogBox(lines: model.log.lines).padding(.top, 12)
             }
         }
         .padding(.horizontal, 4)
