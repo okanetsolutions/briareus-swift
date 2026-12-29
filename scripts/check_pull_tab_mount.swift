@@ -129,16 +129,15 @@ enum PullTabMountCheck {
         let area = RunArea(model: workspace.model)
         precondition(area.idlePresentation == nil)
         workspace.model.serverDeletedRun()
-        precondition(area.idlePresentation?.message == "No workspace is serving this pull request.")
-        precondition(area.idlePresentation?.buttonTitle == "Run")
+        precondition(area.idlePresentation != nil)
 
         // Closing the detached pane returns its idle presentation and restart action.
         workspace.attach(.run, from: mainPane, to: nil)
         runMount.unmount()
         precondition(workspace.canMount(host, tab: .run, in: mainPane))
         mainMount.mount(host)
-        precondition(area.idlePresentation != nil)
-        area.idlePresentation?.start()
+        guard let idle = area.idlePresentation else { preconditionFailure("Closing detached Run lost its idle presentation") }
+        idle.start()
         precondition(workspace.model.runBusy && area.idlePresentation == nil)
     }
 

@@ -18,7 +18,14 @@ struct StackPosition {}
 struct PullSummary {}
 struct Session { let id = ""; let raw = "" }
 struct APIError {}
-struct PreviewLog { var lines: [Line] = []; struct Line { let text: String } }
+struct PreviewLog {
+    struct Line {
+        let text: String
+        let isError: Bool
+    }
+
+    var lines: [Line] = []
+}
 
 @MainActor enum BoardModels {
     static func model<T>(_ id: String, make: () -> T) -> T { make() }
@@ -85,7 +92,7 @@ func openWebURL(_ url: String?) {}
 
 enum Theme {
     static let footnote = Font.body, body = Font.body, canvas = Color.clear, ink = Color.primary
-    static let danger = Color.red, muted = Color.secondary, sunken = Color.clear, line = Color.clear
+    static let danger = Color.red, accent = Color.accentColor, muted = Color.secondary, sunken = Color.clear, line = Color.clear
     static let monoSmall = Font.caption
     static let paneMargin: CGFloat = 16
 }
