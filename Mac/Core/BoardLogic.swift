@@ -334,7 +334,7 @@ struct BoardPullActions: Equatable, Sendable {
 struct BoardPullRuns: Equatable, Sendable {
     let total: Int
     let active: Int
-    /// What the active ones were started for (a session's `activity`), an errand by its id.
+    /// What those that have not ended were started for (a session's `activity`), an errand by its id.
     let underWay: Set<String>
 
     init(total: Int = 0, active: Int = 0, underWay: Set<String> = []) {
@@ -362,8 +362,8 @@ struct BoardPullRuns: Equatable, Sendable {
 }
 
 extension Session {
-    /// What it was started for, while it works.
-    var activityUnderWay: String? { isActive ? raw["activity"].nonEmpty : nil }
+    /// What it was started for, until it ends: one that waits for its user's answer has not.
+    var activityUnderWay: String? { isActive || state == .waiting ? raw["activity"].nonEmpty : nil }
 }
 
 /// What an errand's button on a pull request's row says: it offers the errand or says it is being started, and that of a

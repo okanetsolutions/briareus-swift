@@ -381,12 +381,21 @@ extension BoardLogicTests {
         XCTAssertEqual(suggested(["review"]), "implement-feedback")
     }
 
-    func testOnlyAnActiveRunCountsAsUnderWay() {
+    func testARunIsUnderWayUntilItEnds() {
         let sessions = Session.parseList(j(#"""
         [{"id":"a","status":"idle","activity":"review","startedOnPr":7},{"id":"b","status":"running","activity":"fix","startedOnPr":7}]
         """#))!
         XCTAssertEqual(BoardPullRuns(sessions, number: 7).underWay, ["fix"])
         XCTAssertEqual(BoardPullRuns.byPull(sessions)[7], BoardPullRuns(sessions, number: 7))
+
+        // One that asked its user something is idle until it is answered, and then goes on.
+        let waiting = Session.parseList(j(#"""
+        [{"id":"a","status":"idle","awaitingAnswer":true,"activity":"implement-feedback","startedOnPr":7}]
+        """#))!
+        let runs = BoardPullRuns.byPull(waiting)[7]!
+        XCTAssertEqual(runs, BoardPullRuns(waiting, number: 7))
+        XCTAssertEqual(runs.active, 0)
+        XCTAssertEqual(ErrandPill(action("implement-feedback"), starting: false, runs: runs), .implementing)
     }
 
     func testAStartedSessionJoinsTheListOnce() {
