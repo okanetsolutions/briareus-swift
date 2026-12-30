@@ -93,8 +93,13 @@ struct PreviewTry: Equatable, Sendable {
         self.fragment = within ? fragment : nil
     }
 
-    /// The fragment to put back, if `page`, just loaded, is the one asked for.
-    func restores(on page: String?) -> String? { page.map { PreviewTry.split($0).base } == address ? fragment : nil }
+    /// The script that puts the fragment back, with no step of its own in the history, if `page`, just loaded, is the one
+    /// asked for.
+    func restoringScript(on page: String?) -> String? {
+        guard let fragment, page.map({ PreviewTry.split($0).base }) == address,
+              let literal = try? JSONEncoder().encode(fragment) else { return nil }
+        return "location.replace(\(String(decoding: literal, as: UTF8.self)))"
+    }
 
     /// An address without its fragment, a bare host taking the `/` WebKit gives it, and the fragment.
     static func split(_ address: String) -> (base: String, fragment: String?) {

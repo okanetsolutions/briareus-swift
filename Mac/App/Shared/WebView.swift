@@ -134,9 +134,8 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ready = true; error = nil }
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         ready = true
-        if let fragment = trying?.restores(on: webView.url?.absoluteString) {
-            webView.callAsyncJavaScript("location.replace(fragment)", arguments: ["fragment": fragment], in: nil, in: .page)
-        }
+        // Not `callAsyncJavaScript`: its Swift wrapper needs libswiftWebKit, without which older systems cannot open the app.
+        if let script = trying?.restoringScript(on: webView.url?.absoluteString) { webView.evaluateJavaScript(script, completionHandler: nil) }
         trying = nil
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error, loaded: true) }

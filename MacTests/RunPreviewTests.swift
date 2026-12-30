@@ -158,9 +158,10 @@ final class RunPreviewTests: XCTestCase {
         for page in [orders, served + "/#/other", served + "/"] {
             let next = PreviewTry(orders, over: page)
             XCTAssertEqual(next.address, served + "/")
-            XCTAssertEqual(next.restores(on: served + "/"), "#/orders")
-            XCTAssertNil(next.restores(on: served + "/login"))
-            XCTAssertNil(next.restores(on: nil))
+            XCTAssertEqual(next.fragment, "#/orders")
+            XCTAssertNotNil(next.restoringScript(on: served + "/"))
+            XCTAssertNil(next.restoringScript(on: served + "/login"))
+            XCTAssertNil(next.restoringScript(on: nil))
         }
         XCTAssertEqual(PreviewTry(served + "#a", over: served + "/").address, served + "/")
         // Over another page, or none, WebKit asks the server for the whole address.
@@ -169,6 +170,13 @@ final class RunPreviewTests: XCTestCase {
             XCTAssertNil(PreviewTry(orders, over: page).fragment)
         }
         XCTAssertEqual(PreviewTry(served + "/", over: served + "/").address, served + "/")
+    }
+
+    func testAFragmentCannotEndTheScriptsString() throws {
+        let fragment = "#a\");alert(1);(\"\\"
+        let script = try XCTUnwrap(PreviewTry(served + "/" + fragment, over: served + "/").restoringScript(on: served + "/"))
+        let literal = script.dropFirst("location.replace(".count).dropLast()
+        XCTAssertEqual(try JSONDecoder().decode(String.self, from: Data(literal.utf8)), fragment)
     }
 
     func testTheFragmentLastsThroughEveryTry() {
