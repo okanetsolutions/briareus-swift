@@ -334,7 +334,7 @@ struct BoardPullActions: Equatable, Sendable {
 struct BoardPullRuns: Equatable, Sendable {
     let total: Int
     let active: Int
-    /// What those that have not ended were started for (a session's `activity`), an errand by its id.
+    /// What those under way were started for (`Session.activityUnderWay`), an errand by its id.
     let underWay: Set<String>
 
     init(total: Int = 0, active: Int = 0, underWay: Set<String> = []) {
@@ -362,12 +362,16 @@ struct BoardPullRuns: Equatable, Sendable {
 }
 
 extension Session {
-    /// What it was started for, until it ends: one that waits for its user's answer has not.
-    var activityUnderWay: String? { isActive || state == .waiting ? raw["activity"].nonEmpty : nil }
+    /// What it was started for, until it ends. One that waits for its user's answer has not ended, unless it is a code
+    /// review: the server completes that one first, and an answer does not run it again.
+    var activityUnderWay: String? {
+        guard let activity = raw["activity"].nonEmpty else { return nil }
+        return isActive || (state == .waiting && activity != "review") ? activity : nil
+    }
 }
 
 /// What an errand's button on a pull request's row says: it offers the errand or says it is being started, and that of a
-/// code review or of implementing its feedback, while one runs, leads to that one instead of starting another.
+/// code review or of implementing its feedback, while one is under way, leads to that one instead of starting another.
 enum ErrandPill: Equatable, Sendable {
     case offer, starting, reviewing, implementing
 
@@ -380,7 +384,7 @@ enum ErrandPill: Equatable, Sendable {
         default: self = .offer
         }
     }
-    /// One runs already.
+    /// One has not ended yet.
     var isUnderWay: Bool { self == .reviewing || self == .implementing }
     /// The words in place of the errand's own label.
     var label: String? {

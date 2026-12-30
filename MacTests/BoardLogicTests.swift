@@ -398,6 +398,15 @@ extension BoardLogicTests {
         XCTAssertEqual(ErrandPill(action("implement-feedback"), starting: false, runs: runs), .implementing)
     }
 
+    func testAReviewThatLeftAQuestionIsOver() {
+        let waiting = Session.parseList(j(#"[{"id":"a","status":"idle","awaitingAnswer":true,"activity":"review","startedOnPr":7}]"#))!
+        let runs = BoardPullRuns.byPull(waiting)[7]!
+        XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: runs), .offer)
+        let pushed = PullSummary(j(#"{"number":7,"branch":"b","recommended":"review"}"#))!
+        XCTAssertEqual(BoardPullActions(pull: pushed, catalog: [], runs: runs, canManage: true, supports: { _ in true }).suggested?.id,
+                       "review")
+    }
+
     func testAStartedSessionJoinsTheListOnce() {
         let sessions = Session.parseList(j(#"[{"id":"a","status":"idle"},{"id":"b","status":"idle"}]"#))!
         let next = sessionsAdding(j(#"{"id":"a","status":"queued"}"#), to: sessions)

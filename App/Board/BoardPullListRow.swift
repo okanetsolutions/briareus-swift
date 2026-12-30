@@ -41,8 +41,8 @@ private struct BoardPullRowMenu: View {
         if !errands.isEmpty {
             Section("Errands") {
                 ForEach(errands, id: \.id) { action in
-                    // One review, and one of its feedback, at a time: while one runs its errand says so, and the row opens
-                    // the pull request.
+                    // One review, and one of its feedback, at a time: its errand says when one is under way, and the row
+                    // opens the pull request.
                     let pill = ErrandPill(action, starting: false, runs: model.runs(on: pull.number))
                     let suggested = actions.suggested?.id == action.id
                     Button(role: action.isDestructive ? .destructive : nil) {

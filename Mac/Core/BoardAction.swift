@@ -56,7 +56,7 @@ struct BoardAction: Equatable, Sendable {
 
     /// The errands worth offering on one pull request. `catalog` is what the server's `actions` lists; null or empty before it
     /// is known, when every errand this app knows is offered. `failedChecks` is the pull request's count of failed checks,
-    /// `underWay` the errands that run on it now, by id: implementing feedback stays until it ends, though the label that
+    /// `underWay` the errands under way on it, by id: implementing feedback stays until it ends, though the label that
     /// asked for it goes with its push.
     static func offered(catalog: JSON, pull: PullSummary?, failedChecks: Int, underWay: Set<String> = []) -> [BoardAction] {
         // What the server lists, by id, in its order; a later entry for one id replaces the earlier one in its place.
