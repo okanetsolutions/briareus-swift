@@ -160,7 +160,9 @@ final class RunPreviewTests: XCTestCase {
             XCTAssertEqual(next.address, served + "/")
             XCTAssertEqual(next.fragment, "#/orders")
             XCTAssertNotNil(next.restoringScript(on: served + "/"))
+            // Redirected, be it only to another fragment, the page is left where it is.
             XCTAssertNil(next.restoringScript(on: served + "/login"))
+            XCTAssertNil(next.restoringScript(on: served + "/#/login"))
             XCTAssertNil(next.restoringScript(on: nil))
         }
         XCTAssertEqual(PreviewTry(served + "#a", over: served + "/").address, served + "/")
@@ -172,11 +174,20 @@ final class RunPreviewTests: XCTestCase {
         XCTAssertEqual(PreviewTry(served + "/", over: served + "/").address, served + "/")
     }
 
-    func testAFragmentCannotEndTheScriptsString() throws {
-        let fragment = "#a\");alert(1);(\"\\"
-        let script = try XCTUnwrap(PreviewTry(served + "/" + fragment, over: served + "/").restoringScript(on: served + "/"))
-        let literal = script.dropFirst("location.replace(".count).dropLast()
-        XCTAssertEqual(try JSONDecoder().decode(String.self, from: Data(literal.utf8)), fragment)
+    /// The whole address, since a page's `<base>` would send a fragment alone elsewhere, and nothing in it ends its string.
+    func testTheScriptNamesTheWholeAddressAndChecksThePageIsAtIt() throws {
+        func string(_ literal: Substring) throws -> String { try JSONDecoder().decode(String.self, from: Data(literal.utf8)) }
+        for page in ["/", "/shop/1", "/shop?q=a%20b&sort=\"up\"", "/a\")alert(1);(\"\\"] {
+            for fragment in ["#reviews", "#/orders?id=7&x='y'", "#a\");alert(1);(\"\\"] {
+                let address = served + page
+                let script = try XCTUnwrap(PreviewTry(address + fragment, over: address).restoringScript(on: address))
+                let check = "if (location.href.split(\"#\")[0] === ", move = ") location.replace("
+                XCTAssertTrue(script.hasPrefix(check) && script.hasSuffix(")"))
+                let between = try XCTUnwrap(script.range(of: move))
+                XCTAssertEqual(try string(script[..<between.lowerBound].dropFirst(check.count)), address)
+                XCTAssertEqual(try string(script[between.upperBound...].dropLast()), address + fragment)
+            }
+        }
     }
 
     func testTheFragmentLastsThroughEveryTry() {

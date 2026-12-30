@@ -94,11 +94,17 @@ struct PreviewTry: Equatable, Sendable {
     }
 
     /// The script that puts the fragment back, with no step of its own in the history, if `page`, just loaded, is the one
-    /// asked for.
+    /// asked for and not one it was redirected to. It names the whole address, because a fragment alone is resolved against
+    /// the page's `<base>`, and checks the page is still at it, so that it can only move within that page.
     func restoringScript(on page: String?) -> String? {
-        guard let fragment, page.map({ PreviewTry.split($0).base }) == address,
-              let literal = try? JSONEncoder().encode(fragment) else { return nil }
-        return "location.replace(\(String(decoding: literal, as: UTF8.self)))"
+        guard let fragment, page == address, let here = PreviewTry.literal(address),
+              let target = PreviewTry.literal(address + fragment) else { return nil }
+        return "if (location.href.split(\"#\")[0] === \(here)) location.replace(\(target))"
+    }
+
+    /// `text` as a string of a script, which nothing in it can end.
+    private static func literal(_ text: String) -> String? {
+        (try? JSONEncoder().encode(text)).map { String(decoding: $0, as: UTF8.self) }
     }
 
     /// An address without its fragment, a bare host taking the `/` WebKit gives it, and the fragment.

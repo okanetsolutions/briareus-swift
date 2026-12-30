@@ -188,8 +188,8 @@ struct BrowserView: NSViewRepresentable {
 
 /// The address bar over a Run tab's browser (the Windows client's run_browser_bar): back, forward and reload, the page's
 /// address, which can be edited, and opened with Enter once a page has loaded, failed or is being tried again, and Open in
-/// your browser. Until the browser
-/// starts (its Cloudflare Access token is being read) the served address shows, greyed controls around it.
+/// your browser. Until the browser starts (its Cloudflare Access token is being read) the served address shows, greyed
+/// controls around it.
 struct RunBrowserBar: View {
     var browser: Browser?
     var url: String?
