@@ -43,8 +43,11 @@ struct PreviewLog {
 @MainActor final class Browser {
     let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     let error: String? = nil
-    let ready = true
+    let showing = true
+    let waiting = PreviewState.clear
 }
+
+enum PreviewState { case clear, retrying }
 
 @MainActor final class PullModel: ObservableObject {
     struct Serve {
@@ -79,7 +82,9 @@ struct PreviewLog {
         runForgotten?()
     }
 
-    func showTabs(_ tabs: Set<PullTab>) {}
+    /// The tabs last said to be on show, which decide whether a preview is tried again.
+    private(set) var shownTabs: Set<PullTab> = []
+    func showTabs(_ tabs: Set<PullTab>) { shownTabs = tabs }
     func prepare(_ tab: PullTab) { if tab == .run && serve.needsServing { runStart() } }
     func runStart() { serve = Serve(busy: true, needsServing: false) }
     func ensureBrowser() {}
@@ -127,6 +132,17 @@ struct RunBrowserBar: View {
     let url: String?
     let session: String?
     let feedback: PreviewFeedback
+    var body: some View { EmptyView() }
+}
+
+struct RunWaitingNote: View {
+    let browser: Browser
+    let address: String?
+    var body: some View { EmptyView() }
+}
+
+struct RunLogBox: View {
+    let lines: [PreviewLog.Line]
     var body: some View { EmptyView() }
 }
 

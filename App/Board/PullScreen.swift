@@ -164,7 +164,7 @@ struct PullScreen: View {
                 if model.section == .run && model.runURL != nil {
                     Section {
                         Button { model.browser?.reload() } label: { Label("Reload page", systemImage: "arrow.clockwise") }
-                            .disabled(!(model.browser?.ready ?? false))
+                            .disabled(!(model.browser?.started ?? false))
                         Button { boardOpenWeb(model.pageURL) } label: { Label("Open page in Safari", systemImage: "safari") }
                     }
                 }

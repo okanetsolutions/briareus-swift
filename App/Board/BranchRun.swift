@@ -58,7 +58,7 @@ final class BranchRunModel: ObservableObject {
     var pageURL: String? { browser?.url ?? url }
 
     private func setBrowser(_ b: RunBrowser?) {
-        browser = b
+        browser?.watch(false); browser = b
         browserSink = b?.objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { self?.objectWillChange.send() } }
     }
     /// Shows the served address, starting the browser again when the address changed.
@@ -231,7 +231,7 @@ final class BranchRunModel: ObservableObject {
             }
             return
         }
-        let b = RunBrowser(profile: "preview", access: access)
+        let b = RunBrowser(profile: "preview", access: access, served: url)
         setBrowser(b)
         b.load(url)
     }
@@ -278,8 +278,9 @@ struct BranchRunScreen: View {
                 Text(e).font(.footnote).foregroundStyle(Theme.danger).lineLimit(2).padding(.horizontal, 16).padding(.vertical, 8)
             }
             ZStack(alignment: .topLeading) {
-                if let browser, page { RunBrowserView(browser: browser).opacity(browser.ready ? 1 : 0) }
-                if !(page && browser?.ready == true) { status }
+                if let browser, page, browser.waiting == .clear { RunBrowserView(browser: browser).opacity(browser.showing ? 1 : 0) }
+                if let browser, page, browser.waiting != .clear { RunWaitingNote(browser: browser, address: model.pageURL) }
+                else if !(page && browser?.showing == true) { status }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -288,6 +289,7 @@ struct BranchRunScreen: View {
         .toolbar { toolbar }
         .onAppear { model.shown = true; model.open() }
         .onDisappear { model.shown = false }
+        .watchesPreview(browser, serving: !model.busy)
         .task(id: "\(model.url ?? "")|\(model.busy)|\(browser == nil)") { model.ensureBrowser() }
         // The setup's log while the branch is being served, every second and a half.
         .task(id: model.busy) {
@@ -310,7 +312,7 @@ struct BranchRunScreen: View {
             Menu {
                 Section {
                     Button { model.refresh() } label: { Label(model.browser != nil ? "Reload page" : "Try again", systemImage: "arrow.clockwise") }
-                        .disabled(model.busy || (model.browser != nil && !(model.browser?.ready ?? false)))
+                        .disabled(model.busy || (model.browser != nil && !(model.browser?.started ?? false)))
                     if safeWebURL(model.pageURL) {
                         Button { boardOpenWeb(model.pageURL) } label: { Label("Open page in Safari", systemImage: "safari") }
                     }
@@ -361,20 +363,7 @@ struct BranchRunScreen: View {
             }
             // The setup as it happens, its latest lines at the bottom, as a terminal shows them.
             if !model.log.lines.isEmpty && (model.busy || model.url == nil) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(model.log.lines.enumerated()), id: \.offset) { _, l in
-                            Text(l.text).font(.caption2.monospaced()).foregroundStyle(l.isError ? Theme.danger : .secondary)
-                                .lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                    }
-                    .padding(10)
-                    .textSelection(.enabled)
-                }
-                .defaultScrollAnchor(.bottom)
-                .background(Theme.sunken, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(Theme.line, lineWidth: 0.5))
-                .frame(maxHeight: .infinity, alignment: .top)
+                RunLogBox(lines: model.log.lines)
             }
         }
         .padding(.horizontal, 16).padding(.top, 8)

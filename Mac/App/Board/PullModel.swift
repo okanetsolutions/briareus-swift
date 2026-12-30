@@ -38,7 +38,7 @@ final class PullModel: ObservableObject {
     @Published var updatingBranch = false
     @Published var branchNote: String?
     @Published var detachedTabs: Set<PullTab> = []
-    private var activeTabs: Set<PullTab> = []
+    private var activeTabs: Set<PullTab> = [] { didSet { watchPreview() } }
     var runForgotten: (() -> Void)?
     /// The description, from `pull_description` when `pull` leaves it out.
     @Published var descriptionBody: String?
@@ -60,7 +60,7 @@ final class PullModel: ObservableObject {
     // which session serves it, at what address and with which profile; the model makes the calls and runs the browser.
     /// The profile picked is kept per pull request, so the tab opened again shows (and serves) the one last picked.
     @Published private(set) var serve = RunServe() {
-        didSet { if serve.want != oldValue.want { UserDefaults.standard.set(serve.want, forKey: runWantKey) } }
+        didSet { if serve.want != oldValue.want { UserDefaults.standard.set(serve.want, forKey: runWantKey) }; Task { watchPreview() } }   // Once a restart's answer is dealt with.
     }
     private var runWantKey: String { "runProfile.\(repo)#\(number)" }
     var runURL: String? { serve.url }
@@ -456,7 +456,7 @@ final class PullModel: ObservableObject {
         runForgotten?()
     }
     private func setBrowser(_ b: Browser?) {
-        browser = b
+        browser?.watch(false); browser = b; watchPreview()
         browserSink = b?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
     private func profilesLoad() {
@@ -536,10 +536,10 @@ final class PullModel: ObservableObject {
             }
             return
         }
-        let b = Browser(profile: "preview", access: access)
-        setBrowser(b)
-        b.load(url)
+        setBrowser(Browser(profile: "preview", access: access, served: url))
+        browser?.load(url)
     }
+    private func watchPreview() { browser?.watch(activeTabs.contains(.run) && !runBusy) }   // The Run tab's host outlives its panes, so no view says it.
     var pageURL: String? { browser?.url ?? runURL }
 
     private func logFollow(_ session: String) {

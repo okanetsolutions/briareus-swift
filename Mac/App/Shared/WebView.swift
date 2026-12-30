@@ -24,9 +24,14 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     private var observations: [NSKeyValueObservation] = []
     /// The address last asked for, which a reload opens again when nothing has loaded yet.
     private var requested: String?
+    /// Follows the run's page until it is up (nil for a page that is no run), and what the tab says meanwhile.
+    private let preview: PreviewRetrier?
+    @Published private(set) var waiting = RunPreview.State.clear
+    /// The try that is out, whose fragment is put back once its page is in.
+    private var trying: PreviewTry?
 
-    /// `profile` names the data store, so a sign-in lasts between runs and between launches.
-    init(profile: String, access: WebAccess? = nil) {
+    /// `profile` names the data store, so a sign-in lasts between runs and between launches; `served` is a run's address.
+    init(profile: String, access: WebAccess? = nil, served: String? = nil) {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = WKWebsiteDataStore(forIdentifier: Browser.identifier(profile))
         config.preferences.isElementFullscreenEnabled = true
@@ -37,7 +42,11 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         webView.allowsBackForwardNavigationGestures = true
         webView.isInspectable = true
         self.access = access
+        preview = served.map { PreviewRetrier(served: $0) }
         super.init()
+        preview?.changed = { [weak self] in self?.follow($0) }
+        preview?.open = { [weak self] in self?.open($0) }
+        preview?.stop = { [weak self] in self?.webView.stopLoading() }
         webView.navigationDelegate = self
         webView.uiDelegate = self
         observations = [
@@ -61,14 +70,40 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     func load(_ address: String) {
         guard let u = URL(string: address) else { error = "The address could not be opened."; return }
         requested = address
+        error = nil; trying = nil
+        preview?.left()
+        webView.load(request(for: URLRequest(url: u)))
+    }
+    /// Opens an address of the run again: always a GET, with the service token a preview host needs.
+    private func open(_ address: String) {
+        let next = PreviewTry(address, over: webView.url?.absoluteString)
+        guard let u = URL(string: next.address) else { return }
         error = nil
+        trying = next
         webView.load(request(for: URLRequest(url: u)))
     }
     func reload() {
-        if webView.url == nil, let address = url ?? requested { load(address) } else { webView.reload() }
+        if preview?.again() == true { return }
+        if webView.url == nil, let address = url ?? requested { load(address) } else { error = nil; webView.reload() }
     }
-    func goBack() { webView.goBack() }
-    func goForward() { webView.goForward() }
+    /// Whether the page is on show, rather than the tab saying why it is not.
+    var showing: Bool { waiting.showsPage(ready: ready) }
+    /// The Run tab is on show and serves (true), or is hidden or restarting (false), when nothing is tried again.
+    func watch(_ on: Bool) { preview?.watch(on) }
+    /// There is something to reload.
+    var started: Bool { waiting.canReload(ready: ready, failed: error != nil) }
+    /// Back to the page still loaded under the message, giving up on the one that does not answer.
+    func showPage() { trying = nil; preview?.left(); webView.stopLoading() }
+    /// What the tab says changed. With a message in its place the page must take no key: a form sent from it again would go
+    /// unseen.
+    private func follow(_ state: RunPreview.State) {
+        waiting = state
+        guard state != .clear, let window = webView.window, let view = window.firstResponder as? NSView, view.isDescendant(of: webView) else { return }
+        window.makeFirstResponder(nil)
+    }
+    /// The page under the message is the one before the one that does not answer.
+    func goBack() { if waiting.offersPage(pageBelow: ready) { showPage() } else { webView.goBack() } }
+    func goForward() { trying = nil; preview?.left(); webView.goForward() }
 
     private func request(for r: URLRequest) -> URLRequest {
         guard let access, let u = r.url?.absoluteString, previewAccessApplies(url: u, hostSuffix: access.hostSuffix) else { return r }
@@ -80,7 +115,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
 
     // MARK: WKNavigationDelegate
 
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
         // A navigation to a preview host without the service token is sent again with it. Only a new GET is: a form's
         // POST would lose its body, and a step back or forward, or a reload, would become a new page in the history
         // (clearing what Forward goes to); the Access cookie the first one earned already lets those through.
@@ -93,19 +128,37 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
             webView.load(request(for: action.request))
             return
         }
+        if action.targetFrame?.isMainFrame == true { preview?.navigating(to: action.request.url?.absoluteString, method: action.request.httpMethod) }
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ready = true; error = nil }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { ready = true }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error) }
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error) }
-    private func fail(_ e: Error) {
-        let ns = e as NSError
-        if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
-        if ns.domain == "WebKitErrorDomain" && ns.code == 102 { return }   // frame load interrupted by a policy change
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        ready = true
+        // Not `callAsyncJavaScript`: its Swift wrapper needs libswiftWebKit, without which older systems cannot open the app.
+        if let script = trying?.restoringScript(on: webView.url?.absoluteString) { webView.evaluateJavaScript(script, completionHandler: nil) }
+        trying = nil
+    }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error, loaded: true) }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error, loaded: false) }
+    /// `loaded`: the page had begun to show.
+    private func fail(_ e: Error, loaded: Bool) {
+        if navigationGaveWay(e) || preview?.failed(e, loaded: loaded) == false { return }
         error = e.localizedDescription
     }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { webView.reload() }
+    /// A run's page that is not up is not shown: the tab says so in its place (`waiting`) and tries again.
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping @MainActor (WKNavigationResponsePolicy) -> Void) {
+        if let preview, response.isForMainFrame, let http = response.response as? HTTPURLResponse,
+           !preview.ended(.response(status: http.statusCode) { http.value(forHTTPHeaderField: $0) }, at: http.url?.absoluteString) {
+            decisionHandler(.cancel)
+            return
+        }
+        // What WebKit does by itself without this method.
+        decisionHandler(response.canShowMIMEType ? .allow : .cancel)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        // With a message in its place, the page under it is gone; the next one to load is the run's.
+        if preview?.interrupted() == true { ready = false } else { webView.reload() }
+    }
 
     // MARK: WKUIDelegate
 
@@ -134,8 +187,9 @@ struct BrowserView: NSViewRepresentable {
 }
 
 /// The address bar over a Run tab's browser (the Windows client's run_browser_bar): back, forward and reload, the page's
-/// address, which can be edited and opened with Enter once the browser is up, and Open in your browser. Until the browser
-/// starts (its Cloudflare Access token is being read) the served address shows, greyed controls around it.
+/// address, which can be edited, and opened with Enter once a page has loaded, failed or is being tried again, and Open in
+/// your browser. Until the browser starts (its Cloudflare Access token is being read) the served address shows, greyed
+/// controls around it.
 struct RunBrowserBar: View {
     var browser: Browser?
     var url: String?
@@ -186,9 +240,9 @@ private struct LiveRunBrowserBar: View {
     var body: some View {
         let ready = browser.ready
         HStack(spacing: 2) {
-            BarIcon(symbol: "arrow.left", tip: "Back", enabled: ready && browser.canGoBack) { browser.goBack() }
+            BarIcon(symbol: "arrow.left", tip: "Back", enabled: ready && browser.canGoBack || browser.waiting.offersPage(pageBelow: ready)) { browser.goBack() }
             BarIcon(symbol: Glyph.symbol(0xE72A), tip: "Forward", enabled: ready && browser.canGoForward) { browser.goForward() }
-            BarIcon(symbol: Glyph.symbol(0xE72C), tip: "Reload the page", enabled: ready) { browser.reload() }
+            BarIcon(symbol: Glyph.symbol(0xE72C), tip: "Reload the page", enabled: browser.started) { browser.reload() }
             HStack(spacing: 8) {
                 Image(systemName: shown?.hasPrefix("https://") == true ? "lock.fill" : Glyph.symbol(0xE774))
                     .font(.system(size: 11)).foregroundStyle(Theme.muted).frame(width: 16)
@@ -215,9 +269,9 @@ private struct LiveRunBrowserBar: View {
         }
     }
 
-    /// Enter opens the typed address once the browser is up; until then the address can be copied, not opened.
+    /// Enter opens the typed address once a page has loaded, failed or is being tried again; until then it can only be copied.
     private func go() {
-        guard browser.ready else { return }
+        guard browser.started else { return }
         guard let u = browserAddress(address) else { invalid = true; NSSound.beep(); return }
         browser.load(u)
         focused = false
@@ -234,104 +288,5 @@ func selectAllOnMouseUp(tries: Int = 50, _ stillFocused: @escaping @MainActor ()
         guard stillFocused() else { return }
         if NSEvent.pressedMouseButtons & 1 != 0 && tries > 0 { selectAllOnMouseUp(tries: tries - 1, stillFocused); return }
         NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
-    }
-}
-
-// MARK: - Feedback on a preview
-
-/// Feedback on the page a session serves (core /sessions/{id}/preview/feedback): a point marked on the page, a comment,
-/// and a snapshot of the page with the point drawn on it, sent to the session's agent as a message.
-@MainActor
-final class PreviewFeedback: ObservableObject {
-    /// Waiting for the click that marks the point.
-    @Published var marking = false
-    @Published var sending = false
-    @Published var result: String?
-
-    static var offered: Bool { Store.shared.canManage && Store.shared.supports("preview_feedback") && Store.shared.supports("upload") }
-
-    /// The page was clicked at `point` (in the browser view's coordinates): asks the comment, snapshots the page with the
-    /// point drawn, uploads it and sends the feedback.
-    func mark(_ point: CGPoint, browser: Browser, session: String) {
-        marking = false
-        guard let url = browser.url ?? browser.webView.url?.absoluteString,
-              let text = Dialogs.text("Feedback on this spot", label: "What should change here? The agent gets it with a screenshot of the page, the spot marked.",
-                                      okLabel: "Send", multiline: true)?.cTrimmed, !text.isEmpty else { return }
-        sending = true; result = nil
-        let config = WKSnapshotConfiguration()
-        browser.webView.takeSnapshot(with: config) { image, error in
-            Task { @MainActor in
-                guard let image, let png = Self.annotated(image, point: point, viewSize: browser.webView.bounds.size) else {
-                    self.sending = false; self.result = error?.localizedDescription ?? "The page could not be captured."; return
-                }
-                do {
-                    let uploadID = try await Store.shared.upload(name: "preview-feedback.png", bytes: png.data)
-                    let r = await boardCall("preview_feedback", ["sessionId": .string(session), "url": .string(url), "text": .string(text),
-                                                                "uploadId": .string(uploadID), "width": JSON(png.width), "height": JSON(png.height),
-                                                                "x": JSON(png.x), "y": JSON(png.y)])
-                    self.result = r.error.map(\.serverMessage) ?? "Sent to the session's agent."
-                } catch {
-                    self.result = errorText(error)
-                }
-                self.sending = false
-            }
-        }
-    }
-
-    /// The snapshot as a PNG with a ring around the point, and the point in its pixels.
-    static func annotated(_ image: NSImage, point: CGPoint, viewSize: CGSize) -> (data: Data, width: Int, height: Int, x: Double, y: Double)? {
-        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil), viewSize.width > 0, viewSize.height > 0 else { return nil }
-        let w = cg.width, h = cg.height
-        let sx = Double(w) / viewSize.width, sy = Double(h) / viewSize.height
-        let px = min(max(point.x * sx, 0), Double(w - 1)), py = min(max(point.y * sy, 0), Double(h - 1))
-        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
-        // The image's origin is at the bottom left.
-        let r = 18 * sx
-        ctx.setStrokeColor(NSColor.systemRed.cgColor); ctx.setLineWidth(4 * sx)
-        ctx.strokeEllipse(in: CGRect(x: px - r, y: Double(h) - py - r, width: 2 * r, height: 2 * r))
-        guard let out = ctx.makeImage() else { return nil }
-        let rep = NSBitmapImageRep(cgImage: out)
-        guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
-        return (data, w, h, px, py)
-    }
-}
-
-/// While marking, a layer over the page that takes the click.
-struct PreviewFeedbackLayer: View {
-    @ObservedObject var feedback: PreviewFeedback
-    var browser: Browser
-    var session: String
-    var body: some View {
-        if feedback.marking {
-            GeometryReader { _ in
-                Color.accentColor.opacity(0.06)
-                    .contentShape(Rectangle())
-                    .onTapGesture(coordinateSpace: .local) { p in feedback.mark(p, browser: browser, session: session) }
-                    .overlay(alignment: .top) {
-                        Text("Click the spot your feedback is about · Esc cancels").font(Theme.footnote).foregroundStyle(Theme.onAccent)
-                            .padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(Theme.accent)).padding(.top, 10)
-                    }
-                    .onExitCommand { feedback.marking = false }
-            }
-            .onHover { $0 ? NSCursor.crosshair.push() : NSCursor.pop() }
-        }
-    }
-}
-
-/// 💬 in the address bar: marks a spot, then sends the feedback.
-struct PreviewFeedbackButton: View {
-    @ObservedObject var feedback: PreviewFeedback
-    /// Observed, so the button comes alive once the page is up.
-    @ObservedObject var browser: Browser
-    private var enabled: Bool { browser.ready }
-    var body: some View {
-        HStack(spacing: 6) {
-            BarIcon(symbol: "text.bubble", tip: feedback.marking ? "Cancel marking" : "Feedback on a spot of this page, to the session's agent",
-                    enabled: enabled && !feedback.sending) { feedback.marking.toggle() }
-            if feedback.sending { Text("Sending…").font(Theme.caption).foregroundStyle(Theme.muted) }
-            else if let r = feedback.result { Text(r).font(Theme.caption).foregroundStyle(Theme.muted).lineLimit(1) }
-        }
     }
 }

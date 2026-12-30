@@ -425,7 +425,7 @@ final class PullScreenModel: ObservableObject {
         if section == .run { section = .description }
     }
     private func setBrowser(_ b: RunBrowser?) {
-        browser = b
+        browser?.watch(false); browser = b
         browserSink = b?.objectWillChange.sink { [weak self] _ in MainActor.assumeIsolated { self?.objectWillChange.send() } }
     }
     private func profilesLoad() {
@@ -517,7 +517,7 @@ final class PullScreenModel: ObservableObject {
             }
             return
         }
-        let b = RunBrowser(profile: "preview", access: access)
+        let b = RunBrowser(profile: "preview", access: access, served: url)
         setBrowser(b)
         b.load(url)
     }

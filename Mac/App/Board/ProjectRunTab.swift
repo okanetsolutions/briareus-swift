@@ -57,7 +57,7 @@ final class ProjectRunModel: ObservableObject {
     var pageURL: String? { browser?.url ?? url }
 
     private func setBrowser(_ b: Browser?) {
-        browser = b
+        browser?.watch(false); browser = b
         browserSink = b?.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
     /// Shows the served address, starting the browser again when the address changed.
@@ -225,7 +225,7 @@ final class ProjectRunModel: ObservableObject {
             }
             return
         }
-        let b = Browser(profile: "preview", access: access)
+        let b = Browser(profile: "preview", access: access, served: url)
         setBrowser(b)
         b.load(url)
     }
@@ -283,17 +283,19 @@ struct ProjectRunTab: View {
             }
             if model.url != nil && !model.busy { RunBrowserBar(browser: browser, url: model.url, session: model.session, feedback: feedback) }
             ZStack(alignment: .topLeading) {
-                if let browser, page {
-                    BrowserView(browser: browser).opacity(browser.ready ? 1 : 0)
-                    if let s = model.session { PreviewFeedbackLayer(feedback: feedback, browser: browser, session: s) }
+                if let browser, page, browser.waiting == .clear {
+                    BrowserView(browser: browser).opacity(browser.showing ? 1 : 0)
+                    if browser.showing, let s = model.session { PreviewFeedbackLayer(feedback: feedback, browser: browser, session: s) }
                 }
-                if !(page && browser?.ready == true) { status }
+                if let browser, page, browser.waiting != .clear { RunWaitingNote(browser: browser, address: model.pageURL) }
+                else if !(page && browser?.showing == true) { status }
             }
             .frame(maxWidth: .infinity, minHeight: 320, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(.bottom, 12)
         .onAppear { model.shown = true; model.ensureBrowser() }
         .onDisappear { model.shown = false }
+        .watchesPreview(browser, serving: !model.busy)
         .task(id: "\(model.url ?? "")|\(model.busy)|\(browser == nil)") { model.ensureBrowser() }
         // The setup's log while the branch is being served, every second and a half.
         .task(id: model.busy) {
@@ -330,21 +332,7 @@ struct ProjectRunTab: View {
             }
             // The setup as it happens, its latest lines filling what is left of the area, as a terminal does.
             if !model.log.lines.isEmpty && (model.busy || model.url == nil) {
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(model.log.lines.enumerated()), id: \.offset) { _, l in
-                            Text(l.text).font(Theme.monoSmall).foregroundStyle(l.isError ? Theme.danger : Theme.muted)
-                                .lineLimit(1).truncationMode(.tail).frame(height: 17, alignment: .leading)
-                        }
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .defaultScrollAnchor(.bottom)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Theme.sunken))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.line, lineWidth: 1))
-                .padding(.top, 12)
-                .frame(maxHeight: .infinity, alignment: .top)
+                RunLogBox(lines: model.log.lines).padding(.top, 12)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

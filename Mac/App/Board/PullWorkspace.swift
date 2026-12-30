@@ -33,6 +33,8 @@ final class PullWorkspace: ObservableObject {
     let model: PullModel
     private var panes: [ObjectIdentifier: PullPaneState] = [:]
     private var detachedPanes: [PullTab: PullPaneState] = [:]
+    /// The detached Run tab's window has another page over it.
+    private var runCovered = false
     private var visible: [ObjectIdentifier] = []
     private weak var requestedRunPane: PullPaneState?
     @Published private(set) var runPane: PullPaneState?
@@ -130,7 +132,15 @@ final class PullWorkspace: ObservableObject {
         updateActivity()
     }
 
+    /// The Run tab left its detached window's view for a page opened over it, or is back in it.
+    func coverRun(_ covered: Bool) {
+        guard model.detachedTabs.contains(.run), covered != runCovered else { return }
+        runCovered = covered
+        updateActivity()
+    }
+
     func detach(_ tab: PullTab, from pane: PullPaneState) {
+        if tab == .run { runCovered = false }
         detachedPanes[tab] = pane
         model.detachedTabs.insert(tab)
         updateActivity()
@@ -154,6 +164,7 @@ final class PullWorkspace: ObservableObject {
             requestRun(in: source)
         }
         detachedPanes.removeValue(forKey: tab)
+        if tab == .run { runCovered = false }
         model.detachedTabs.remove(tab)
         updateActivity()
     }
@@ -173,7 +184,7 @@ final class PullWorkspace: ObservableObject {
         let owner = runPanes.first { $0 === runPane } ?? runPanes.last
         if runPane !== owner { runPane = owner }
         let tabs = visiblePanes.filter { shows($0.tab, in: $0) }.map(\.tab)
-        model.showTabs(Set(tabs).union(model.detachedTabs))
+        model.showTabs(Set(tabs).union(runCovered ? model.detachedTabs.subtracting([.run]) : model.detachedTabs))
         updateReads()
     }
 

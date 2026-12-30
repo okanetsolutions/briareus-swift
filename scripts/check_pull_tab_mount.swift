@@ -68,6 +68,39 @@ enum PullTabMountCheck {
         let result = await cancelled.value
         precondition(result == nil && files.window === filesWindow)
         await checkRunPresentationAndOwnership()
+        checkRunActivity()
+    }
+
+    /// A preview is tried again only while its tab is on show, in a pane or in a window of its own.
+    @MainActor
+    private static func checkRunActivity() {
+        let workspace = PullWorkspace(model: PullModel())
+        let navigator = Navigator()
+        let pane = workspace.pane(for: navigator)
+        var onShow: Bool { workspace.model.shownTabs.contains(.run) }
+        workspace.show(in: navigator)
+        precondition(!onShow)
+        workspace.select(.run, in: pane)
+        precondition(onShow)
+        workspace.hide(in: navigator)
+        precondition(!onShow)
+        workspace.show(in: navigator)
+        workspace.detach(.run, from: pane)
+        workspace.hide(in: navigator)
+        precondition(onShow)
+        // Another page over it in its window hides it.
+        workspace.coverRun(true)
+        precondition(!onShow)
+        workspace.coverRun(false)
+        precondition(onShow)
+        // Its window closes with no pane showing it; the closing view's own word comes late and changes nothing.
+        workspace.attach(.run, from: pane, to: nil)
+        workspace.coverRun(true)
+        precondition(!onShow)
+        workspace.show(in: navigator)
+        precondition(onShow)
+        workspace.select(.body, in: pane)
+        precondition(!onShow)
     }
 
     @MainActor

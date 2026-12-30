@@ -45,6 +45,8 @@ struct DetachedPullTabView: View {
                 .keyboardShortcut("t", modifiers: [.control, .shift, .command])
                 .opacity(0).accessibilityHidden(true)
         }
+        .onAppear { if tab == .run { workspace.coverRun(false) } }
+        .onDisappear { if tab == .run { workspace.coverRun(true) } }
         .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in
             if Navigator.shared === navigator { model.refresh(tab: tab) }
         }
