@@ -3,78 +3,53 @@
 import SwiftUI
 
 struct PullScreen: View {
-    var repo: String
-    var number: Int
-    var stack: JSON?
-    var summary: JSON?
+    @Environment(\.openWindow) private var openWindow
     @ObservedObject private var model: PullModel
-    @ObservedObject private var store = Store.shared
-    /// The GitHub account serving the project, read on a click and kept while the screen lives, whatever its layout.
+    @ObservedObject private var workspace: PullWorkspace
+    @ObservedObject private var pane: PullPaneState
+    /// The GitHub account serving the project, read on demand and kept while the screen lives.
     @StateObject private var githubAccount: ProjectGithubAccountModel
-    /// How tall the notices, title block and tabs are, which decides whether they stay pinned at the top.
+    /// The top block's measured height, capped so the tab remains visible in short windows.
     @State private var topHeight: CGFloat = 0
+    private let navigator: Navigator
 
-    init(repo: String, number: Int, stack: JSON?, summary: JSON?) {
-        self.repo = repo; self.number = number; self.stack = stack; self.summary = summary
+    init(repo: String, number: Int, stack: JSON?, summary: JSON?, navigator: Navigator) {
         _githubAccount = StateObject(wrappedValue: ProjectGithubAccountModel(repo: repo))
-        model = BoardModels.model("pull:\(repo)#\(number)") {
-            PullModel(repo: repo, number: number, stack: stack.flatMap { StackPosition(restoring: $0) }, summary: summary.flatMap { PullSummary($0) })
-        }
+        let workspace = PullWorkspace.obtain(repo: repo, number: number, stack: stack.flatMap { StackPosition(restoring: $0) },
+                                             summary: summary.flatMap { PullSummary($0) })
+        self.workspace = workspace
+        self.navigator = navigator
+        pane = workspace.pane(for: navigator)
+        model = workspace.model
     }
+
+    private func refresh() { model.refresh(tab: workspace.shows(pane.tab, in: pane) ? pane.tab : nil) }
 
     var body: some View {
         VStack(spacing: 0) {
             header
             GeometryReader { geo in
-                let w = geo.size.width - 2 * Theme.paneMargin
-                if model.tab == .run {
-                    VStack(alignment: .leading, spacing: 0) {
-                        top(w)
-                        RunArea(model: model).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .padding(.bottom, 12)
-                    }
-                    .padding(.horizontal, Theme.paneMargin)
-                } else if !(model.tab == .files && !model.pr.isNull) && topHeight < geo.size.height / 2 {
-                    // With the sidebar, the title and the tabs stay at the top while the tab's content scrolls beneath
-                    // them, unless they would take most of the view (a long stack overview).
-                    VStack(alignment: .leading, spacing: 0) {
-                        topMeasured(w).padding(.horizontal, Theme.paneMargin)
-                        pinnedColumns(w)
-                    }
-                } else {
+                let width = geo.size.width - 2 * Theme.paneMargin
+                VStack(spacing: 0) {
                     ScrollView {
-                        VStack(alignment: .leading, spacing: 0) {
-                            topMeasured(w)
-                            columns(w, viewHeight: geo.size.height)
-                            Spacer().frame(height: 16)
-                        }
-                        .padding(.horizontal, Theme.paneMargin)
+                        VStack(alignment: .leading, spacing: 0) { top(width) }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
                     }
-                    .coordinateSpace(name: pullScrollSpace)
+                    .frame(height: min(topHeight == 0 ? geo.size.height / 2 : topHeight, max(80, geo.size.height / 2)))
+                    .padding(.horizontal, Theme.paneMargin)
+                    content(width)
                 }
             }
         }
-        .task {
-            await poll(every: 30) {
-                if model.busy || model.merging || model.editing || model.updatingBranch || model.dialogOpen { return nil }
-                return await model.load()
-            }
+        .onAppear { workspace.show(in: navigator) }
+        .onDisappear { workspace.hide(in: navigator); BoardModels.release(model.id) }
+        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in
+            if Navigator.shared === navigator { refresh() }
         }
-        // The setup's log while a Run is being prepared, every second and a half.
-        .task(id: model.runBusy) {
-            while model.runBusy && !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                if Task.isCancelled { return }
-                await model.runLogTick()
-            }
-        }
-        .onAppear { model.appeared() }
-        .onDisappear { model.disappeared(); BoardModels.release(model.id) }
-        .onReceive(NotificationCenter.default.publisher(for: .refreshScreen)) { _ in model.refresh() }
     }
 
     private var header: some View {
-        PaneHeader(title: "Pull request", subtitle: "\(repo) #\(number)", buttons: [])
+        PaneHeader(title: "Pull request", subtitle: "\(model.repo) #\(model.number)", buttons: [])
     }
 
     /// The notices, the title block and the tabs.
@@ -89,62 +64,58 @@ struct PullScreen: View {
             }
             Spacer().frame(height: 10)
         }
-        PullHeader(model: model, width: w - 8).padding(.horizontal, 4)
+        PullHeader(model: model, width: w - 8, refresh: refresh).padding(.horizontal, 4)
         Spacer().frame(height: 12)
-        PullTabs(model: model).padding(.horizontal, 4)
+        PullTabs(model: model, selection: pane.tab, runHere: workspace.shows(.run, in: pane), select: { workspace.select($0, in: pane) }, openTab: openTab).padding(.horizontal, 4)
         Spacer().frame(height: 18)
     }
 
-    private func topMeasured(_ w: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) { top(w) }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
+    private func openTab(_ tab: PullTab) {
+        DetachedWindows.shared.open(workspace, tab: tab, from: navigator) {
+            openWindow(id: "main")
+        }
     }
 
-    /// Under the pinned title and tabs: wide, the conversation scrolls on the left and the sidebar beside it stays in
-    /// view, scrolling on its own when it is taller than the window; narrow, the two scroll as one column.
-    @ViewBuilder private func pinnedColumns(_ w: CGFloat) -> some View {
-        if w >= 880 {
-            let side = min(max(w * 26 / 100, 240), 320)
-            // Each column's scroll bar sits in the margin at its right: the gap between them, and the pane's own margin.
+    @ViewBuilder private func content(_ width: CGFloat) -> some View {
+        if !workspace.shows(pane.tab, in: pane) {
+            let detached = workspace.isDetached(pane.tab, from: pane)
+            VStack(spacing: 10) {
+                EmptyNote(title: "\(pane.tab.title) is open in another window.")
+                    .fixedSize(horizontal: true, vertical: false)
+                Button(detached ? "Show Window" : "Show Run Here") {
+                    if detached { _ = workspace.showDetached(pane.tab) }
+                    else { workspace.select(pane.tab, in: pane) }
+                }
+                .dashButton(.bordered)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if pane.tab == .files || pane.tab == .run {
+            tabContent
+        } else if width >= 880 {
             HStack(alignment: .top, spacing: 0) {
-                ScrollView {
-                    PullMain(model: model).frame(maxWidth: .infinity, alignment: .topLeading)
-                        .padding(.leading, Theme.paneMargin).padding(.trailing, 28).padding(.bottom, 16)
-                }
-                ScrollView {
-                    PullSidebar(model: model, account: githubAccount).frame(width: side).padding(.top, -14).padding(.bottom, 12)
-                        .padding(.trailing, Theme.paneMargin)
-                }
-                .frame(width: side + Theme.paneMargin)
+                tabContent
+                sidebar.frame(width: min(max(width * 26 / 100, 240), 320) + Theme.paneMargin)
             }
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    PullMain(model: model)
-                    Spacer().frame(height: 6)
-                    PullSidebar(model: model, account: githubAccount).padding(.horizontal, 4)
-                    Spacer().frame(height: 16)
-                }
-                .padding(.horizontal, Theme.paneMargin)
+            VSplitView {
+                tabContent.frame(minHeight: 80)
+                sidebar.frame(minHeight: 60, idealHeight: 160)
             }
         }
     }
 
-    @ViewBuilder private func columns(_ w: CGFloat, viewHeight: CGFloat) -> some View {
-        if model.tab == .files && !model.pr.isNull {
-            // The files take the whole width: GitHub's Files changed tab has no sidebar.
-            PullFilesView(model: model.files, width: w, viewHeight: viewHeight)
-        } else if w >= 880 {
-            // Wide: the conversation on the left, GitHub's sidebar on the right.
-            let side = min(max(w * 26 / 100, 240), 320)
-            HStack(alignment: .top, spacing: 28) {
-                PullMain(model: model).frame(maxWidth: .infinity, alignment: .topLeading)
-                PullSidebar(model: model, account: githubAccount).frame(width: side).padding(.top, -14)
-            }
-        } else {
-            PullMain(model: model)
-            Spacer().frame(height: 6)
-            PullSidebar(model: model, account: githubAccount).padding(.horizontal, 4)
+    private var tabContent: some View {
+        let tab = pane.tab
+        let host = workspace.host(for: tab, in: pane)
+        return PullTabMount(host: host) { workspace.canMount(host, tab: tab, in: pane) }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var sidebar: some View {
+        ScrollView {
+            PullSidebar(model: model, account: githubAccount)
+                .padding(.horizontal, Theme.paneMargin)
+                .padding(.bottom, 12)
         }
     }
 }
@@ -156,6 +127,8 @@ struct PullScreen: View {
 private struct PullHeader: View {
     @ObservedObject var model: PullModel
     var width: CGFloat
+
+    let refresh: () -> Void
 
     var body: some View {
         let row = model.boardRow
@@ -196,7 +169,7 @@ private struct PullHeader: View {
 
     private var toolbar: some View {
         HStack(spacing: 6) {
-            GlyphButton(glyph: "arrow.clockwise", title: "Refresh") { model.refresh() }.disabled(model.readingPull)
+            GlyphButton(glyph: "arrow.clockwise", title: "Refresh") { refresh() }.disabled(model.readingPull)
             if model.canEdit {
                 Button(model.editing ? "Saving…" : "Edit") { model.editDetails() }.dashButton(.bordered).disabled(model.editing || model.pullBody == nil)
                     .help("Edit the title and description")
@@ -357,6 +330,10 @@ private struct StackRow: View {
 /// and the diffstat at the right.
 private struct PullTabs: View {
     @ObservedObject var model: PullModel
+    let selection: PullTab
+    let runHere: Bool
+    let select: (PullTab) -> Void
+    let openTab: (PullTab) -> Void
     @ObservedObject private var store = Store.shared
 
     var body: some View {
@@ -388,13 +365,18 @@ private struct PullTabs: View {
     }
 
     private func tab(_ glyph: UInt32, _ title: String, _ count: String?, _ t: PullTab) -> some View {
-        TabNavItem(glyph: Glyph.symbol(glyph), title: title, count: count, active: model.tab == t) { model.select(t) }
+        HStack(spacing: 0) {
+            TabNavItem(glyph: Glyph.symbol(glyph), title: title, count: count, active: selection == t) {
+                select(t)
+            }
+            windowButton(t)
+        }
     }
 
     /// With run profiles, the tab names the one chosen and, once open, picks another. Inside the open tab, at its left end,
     /// a trash button deletes the run's session, and the workspace serving it with it.
     @ViewBuilder private var runTab: some View {
-        let on = model.tab == .run
+        let on = selection == .run && runHere
         let title = model.profiles.isEmpty ? "Run" : "Run · \(model.shownProfile ?? "") ▾"
         HStack(spacing: 0) {
             if on, let target = model.runTarget, store.supports("delete") {
@@ -406,10 +388,25 @@ private struct PullTabs: View {
             if on && !model.profiles.isEmpty {
                 RunTabLabel(title: title) { model.pickProfile() }
             } else {
-                TabNavItem(glyph: Glyph.symbol(0xE768), title: title, active: on) { model.select(.run) }
+                TabNavItem(glyph: Glyph.symbol(0xE768), title: title, active: on) {
+                    select(.run)
+                }
             }
+            windowButton(.run)
         }
     }
+
+    private func windowButton(_ tab: PullTab) -> some View {
+        let detached = model.detachedTabs.contains(tab)
+        let label = detached ? "Show \(tab.title) window" : "Open \(tab.title) in a separate window"
+        return Button { openTab(tab) } label: {
+            Image(systemName: detached ? "macwindow" : "macwindow.badge.plus")
+        }
+        .buttonStyle(IconButtonStyle())
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
 }
 
 /// The open Run tab with profiles: a tab that opens the profile menu.
@@ -474,69 +471,5 @@ struct TrashButton: View {
         .disabled(!enabled)
         .onHover { hovered = $0 }
         .help("Delete")
-    }
-}
-
-// MARK: - Run
-
-/// The Run tab: the browser's area under its address bar, down to the bottom of the pane, with what is happening written
-/// in it until the page is up.
-private struct RunArea: View {
-    @ObservedObject var model: PullModel
-    @StateObject private var feedback = PreviewFeedback()
-
-    var body: some View {
-        let browser = model.browser
-        let page = model.runURL != nil && !model.runBusy && browser != nil && browser?.error == nil
-        VStack(alignment: .leading, spacing: 0) {
-            if let e = model.runError { Notice(message: e).padding(.horizontal, 4).padding(.bottom, 10) }
-            if page, let e = model.serveError {
-                Text(e).font(Theme.footnote).foregroundStyle(Theme.danger).lineLimit(1).truncationMode(.tail).padding(.horizontal, 4).padding(.bottom, 10)
-            }
-            if model.runURL != nil && !model.runBusy { RunBrowserBar(browser: browser, url: model.runURL, session: model.runSession, feedback: feedback) }
-            ZStack(alignment: .topLeading) {
-                if let browser, page {
-                    BrowserView(browser: browser).opacity(browser.showing ? 1 : 0)
-                    if browser.showing, let s = model.runSession { PreviewFeedbackLayer(feedback: feedback, browser: browser, session: s) }
-                }
-                if let browser, page, browser.waiting != .clear { RunWaitingNote(browser: browser, address: model.pageURL) }
-                else if !(page && browser?.showing == true) { status }
-            }
-            .frame(maxWidth: .infinity, minHeight: 320, maxHeight: .infinity, alignment: .topLeading)
-        }
-        .watchesPreview(browser, serving: !model.runBusy)
-        .task(id: "\(model.runURL ?? "")|\(model.runBusy)|\(browser == nil)|\(model.tab == .run)") { model.ensureBrowser() }
-    }
-
-    private func statusText(_ error: String?) -> String? {
-        if let error { return error }
-        if model.runBusy && model.runURL != nil { return model.runAsked.map { "Restarting with profile \($0)…" } ?? "Serving it again…" }
-        if model.runURL != nil { return "Starting the browser…" }
-        if model.runBusy && model.runSession != nil { return "Serving it…" }
-        // Once the setup's console has lines it says what is happening; until then, a line saying what is coming.
-        if model.log.lines.isEmpty { return "Preparing a workspace for this pull request and serving it with the project’s run commands. This can take a few minutes…" }
-        return nil
-    }
-
-    @ViewBuilder private var status: some View {
-        let browser = model.browser
-        let error: String? = model.runBusy ? nil : model.runURL == nil ? model.serveError : browser?.error
-        let text = statusText(error)
-        VStack(alignment: .leading, spacing: 0) {
-            if let text {
-                Text(text).font(Theme.body).foregroundStyle(error != nil ? Theme.danger : Theme.muted).fixedSize(horizontal: false, vertical: true)
-            }
-            if model.runURL == nil && model.serveError != nil && !model.runBusy {
-                Button("▶ Try again") { model.runStart() }.dashButton(.bordered).padding(.top, 10)
-            } else if error != nil && model.runURL != nil {
-                Button("Open in your browser instead ↗") { openWebURL(model.pageURL) }.buttonStyle(.plain).font(Theme.body).foregroundStyle(Theme.accent).padding(.top, 8)
-            }
-            // The setup as it happens, its latest lines filling what is left of the area, as a terminal does.
-            if !model.log.lines.isEmpty && (model.runBusy || model.runURL == nil) {
-                RunLogBox(lines: model.log.lines).padding(.top, 12)
-            }
-        }
-        .padding(.horizontal, 4)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }

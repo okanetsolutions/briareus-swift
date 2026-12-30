@@ -283,7 +283,7 @@ struct ProjectRunTab: View {
             }
             if model.url != nil && !model.busy { RunBrowserBar(browser: browser, url: model.url, session: model.session, feedback: feedback) }
             ZStack(alignment: .topLeading) {
-                if let browser, page {
+                if let browser, page, browser.waiting == .clear {
                     BrowserView(browser: browser).opacity(browser.showing ? 1 : 0)
                     if browser.showing, let s = model.session { PreviewFeedbackLayer(feedback: feedback, browser: browser, session: s) }
                 }

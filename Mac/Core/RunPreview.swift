@@ -78,6 +78,33 @@ func previewServes(_ url: String?, served: String) -> Bool {
     return a.host == b.host && a.port == b.port
 }
 
+/// What a try opens. WebKit takes an address that differs only by its `#fragment` from the page still loaded under the
+/// message as a move within that page: it sends no request and reports nothing. Without the fragment it always asks the
+/// server, so the fragment is put back once the page is in.
+struct PreviewTry: Equatable, Sendable {
+    let address: String
+    /// The fragment left out, with its `#`.
+    var fragment: String?
+
+    init(_ address: String, over page: String?) {
+        let (base, fragment) = PreviewTry.split(address)
+        let within = fragment != nil && page.map { PreviewTry.split($0).base } == base
+        self.address = within ? base : address
+        self.fragment = within ? fragment : nil
+    }
+
+    /// The fragment to put back, if `page`, just loaded, is the one asked for.
+    func restores(on page: String?) -> String? { page.map { PreviewTry.split($0).base } == address ? fragment : nil }
+
+    /// An address without its fragment, a bare host taking the `/` WebKit gives it, and the fragment.
+    static func split(_ address: String) -> (base: String, fragment: String?) {
+        let hash = address.firstIndex(of: "#")
+        var base = String(address[..<(hash ?? address.endIndex)])
+        if let scheme = base.range(of: "://"), !base[scheme.upperBound...].contains(where: { $0 == "/" || $0 == "?" }) { base += "/" }
+        return (base, hash.map { String(address[$0...]) })
+    }
+}
+
 /// A run's page as its tab follows it.
 struct RunPreview: Equatable, Sendable {
     enum State: Equatable, Sendable {
@@ -90,7 +117,7 @@ struct RunPreview: Equatable, Sendable {
     enum Pending: Equatable, Sendable {
         /// The interval to pass, for the next try.
         case nextTry
-        /// The try that is out, which is given up on at this time whether or not it has ended.
+        /// The try that is out, which is dropped at this time if it has not ended.
         case end(Date)
     }
 
@@ -98,6 +125,8 @@ struct RunPreview: Equatable, Sendable {
     static let limit: TimeInterval = 120
     /// The wait between a failure and the next try.
     static let interval: TimeInterval = 4
+    /// How long one try may hang before the next takes its turn. Long enough for an app's slow first page.
+    static let tryLimit: TimeInterval = 40
 
     /// The address the run is served at.
     let served: String
@@ -111,15 +140,18 @@ struct RunPreview: Equatable, Sendable {
     private var isGet = true
     /// What the next try opens.
     private var target: String?
-    private var began: Date?
-    private let limit: TimeInterval
+    /// When the first failure of the series was, and when the try that is out began.
+    private var began: Date?, tried: Date?
+    private let limit: TimeInterval, tryLimit: TimeInterval
 
-    init(served: String, limit: TimeInterval = RunPreview.limit) { self.served = served; self.limit = limit }
+    init(served: String, limit: TimeInterval = RunPreview.limit, tryLimit: TimeInterval = RunPreview.tryLimit) {
+        self.served = served; self.limit = limit; self.tryLimit = tryLimit
+    }
 
     /// Nil when nothing is being tried, or the tab is not on show.
     var pending: Pending? {
         guard watched, case .retrying = state, let began else { return nil }
-        return loading ? .end(began + limit) : .nextTry
+        return loading ? .end(min(began + limit, (tried ?? began) + tryLimit)) : .nextTry
     }
 
     /// The main frame asks for `url`: a try, a link, a form, or a redirect of one.
@@ -137,13 +169,20 @@ struct RunPreview: Equatable, Sendable {
         case .show: left()
         case .retry:
             began = began ?? now
-            target = requested ?? url
+            target = asked(at: url)
             state = .retrying(answer)
         case .stop(let why):
-            target = why == .timedOut ? requested ?? url : nil
+            target = why == .timedOut ? asked(at: url) : nil
             state = .stopped(answer, why)
         }
         return verdict
+    }
+
+    /// The address a load that ended was for. A try leaves out the fragment, which is kept for the next one.
+    private func asked(at url: String?) -> String? {
+        guard let address = requested ?? url else { return nil }
+        if let target, PreviewTry.split(target).base == address { return target }   // `address` has no fragment then.
+        return address
     }
 
     /// The browser goes to another page: whatever was being tried is over.
@@ -155,8 +194,17 @@ struct RunPreview: Equatable, Sendable {
     /// The interval passed: the address to open, unless the tries ended meanwhile or their time did.
     mutating func due(now: Date = Date()) -> String? {
         guard pending == .nextTry, !expire(now: now) else { return nil }
-        loading = true
+        loading = true; tried = now
         return target ?? served
+    }
+
+    /// The try that is out has had its time: it is dropped, and the series stops when its own time is up too. True when
+    /// the browser should stop loading.
+    mutating func drop(now: Date = Date()) -> Bool {
+        if expire(now: now) { return true }
+        guard loading, case .retrying = state, let tried, now.timeIntervalSince(tried) >= tryLimit else { return false }
+        loading = false
+        return true
     }
 
     /// Stops when the time is up, a try being out or not; true when it did.
@@ -173,7 +221,7 @@ struct RunPreview: Equatable, Sendable {
         case .clear: return nil
         case .retrying(let answer), .stopped(let answer, _): state = .retrying(answer)
         }
-        began = now; loading = true
+        began = now; tried = now; loading = true
         return target ?? served
     }
 
@@ -208,6 +256,10 @@ extension RunPreview.State {
         if case .retrying = self { return true }
         return false
     }
+    /// Whether the page shows, `ready` being that one has loaded, rather than the tab saying why it does not.
+    func showsPage(ready: Bool) -> Bool { ready && self == .clear }
+    /// Whether there is something to reload: a page, a run that does not answer, or an address that `failed`.
+    func canReload(ready: Bool, failed: Bool) -> Bool { ready || failed || self != .clear }
     /// Whether to offer going back to the page that is still loaded under the message.
     func offersPage(pageBelow: Bool) -> Bool { self != .clear && pageBelow }
     /// Whether to offer starting over. A form that was not repeated is left to the page it was sent from, when there is one.
@@ -235,8 +287,9 @@ final class PreviewRetrier {
     /// What the timer is set for.
     private var scheduled: RunPreview.Pending?
 
-    init(served: String, interval: TimeInterval = RunPreview.interval, limit: TimeInterval = RunPreview.limit) {
-        preview = RunPreview(served: served, limit: limit)
+    init(served: String, interval: TimeInterval = RunPreview.interval, limit: TimeInterval = RunPreview.limit,
+         tryLimit: TimeInterval = RunPreview.tryLimit) {
+        preview = RunPreview(served: served, limit: limit, tryLimit: tryLimit)
         self.interval = interval
     }
 
@@ -289,7 +342,7 @@ final class PreviewRetrier {
     private func fire() {
         let was = scheduled
         timer = nil; scheduled = nil
-        if was == .nextTry { go(update { $0.due() }) } else if update({ $0.expire() }) { stop?() }
+        if was == .nextTry { go(update { $0.due() }) } else if update({ $0.drop() }) { stop?() }
     }
     private func go(_ address: String?) { if let address { open?(address) } }
 }

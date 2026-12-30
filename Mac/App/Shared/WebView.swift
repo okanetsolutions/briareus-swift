@@ -27,6 +27,8 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     /// Follows the run's page until it is up (nil for a page that is no run), and what the tab says meanwhile.
     private let preview: PreviewRetrier?
     @Published private(set) var waiting = RunPreview.State.clear
+    /// The try that is out, whose fragment is put back once its page is in.
+    private var trying: PreviewTry?
 
     /// `profile` names the data store, so a sign-in lasts between runs and between launches; `served` is a run's address.
     init(profile: String, access: WebAccess? = nil, served: String? = nil) {
@@ -42,7 +44,7 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         self.access = access
         preview = served.map { PreviewRetrier(served: $0) }
         super.init()
-        preview?.changed = { [weak self] in self?.waiting = $0 }
+        preview?.changed = { [weak self] in self?.follow($0) }
         preview?.open = { [weak self] in self?.open($0) }
         preview?.stop = { [weak self] in self?.webView.stopLoading() }
         webView.navigationDelegate = self
@@ -68,31 +70,40 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
     func load(_ address: String) {
         guard let u = URL(string: address) else { error = "The address could not be opened."; return }
         requested = address
-        error = nil
+        error = nil; trying = nil
         preview?.left()
         webView.load(request(for: URLRequest(url: u)))
     }
     /// Opens an address of the run again: always a GET, with the service token a preview host needs.
     private func open(_ address: String) {
-        guard let u = URL(string: address) else { return }
+        let next = PreviewTry(address, over: webView.url?.absoluteString)
+        guard let u = URL(string: next.address) else { return }
         error = nil
+        trying = next
         webView.load(request(for: URLRequest(url: u)))
     }
     func reload() {
         if preview?.again() == true { return }
-        if webView.url == nil, let address = url ?? requested { load(address) } else { webView.reload() }
+        if webView.url == nil, let address = url ?? requested { load(address) } else { error = nil; webView.reload() }
     }
     /// Whether the page is on show, rather than the tab saying why it is not.
-    var showing: Bool { ready && waiting == .clear }
+    var showing: Bool { waiting.showsPage(ready: ready) }
     /// The Run tab is on show and serves (true), or is hidden or restarting (false), when nothing is tried again.
     func watch(_ on: Bool) { preview?.watch(on) }
-    /// There is something to reload: a page, a run that does not answer or an address that failed.
-    var started: Bool { ready || waiting != .clear || error != nil }
+    /// There is something to reload.
+    var started: Bool { waiting.canReload(ready: ready, failed: error != nil) }
     /// Back to the page still loaded under the message, giving up on the one that does not answer.
-    func showPage() { preview?.left(); webView.stopLoading() }
+    func showPage() { trying = nil; preview?.left(); webView.stopLoading() }
+    /// What the tab says changed. With a message in its place the page must take no key: a form sent from it again would go
+    /// unseen.
+    private func follow(_ state: RunPreview.State) {
+        waiting = state
+        guard state != .clear, let window = webView.window, let view = window.firstResponder as? NSView, view.isDescendant(of: webView) else { return }
+        window.makeFirstResponder(nil)
+    }
     /// The page under the message is the one before the one that does not answer.
-    func goBack() { if waiting != .clear { showPage() } else { webView.goBack() } }
-    func goForward() { preview?.left(); webView.goForward() }
+    func goBack() { if waiting.offersPage(pageBelow: ready) { showPage() } else { webView.goBack() } }
+    func goForward() { trying = nil; preview?.left(); webView.goForward() }
 
     private func request(for r: URLRequest) -> URLRequest {
         guard let access, let u = r.url?.absoluteString, previewAccessApplies(url: u, hostSuffix: access.hostSuffix) else { return r }
@@ -121,7 +132,13 @@ final class Browser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ready = true; error = nil }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { ready = true }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        ready = true
+        if let fragment = trying?.restores(on: webView.url?.absoluteString) {
+            webView.callAsyncJavaScript("location.replace(fragment)", arguments: ["fragment": fragment], in: nil, in: .page)
+        }
+        trying = nil
+    }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error, loaded: true) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error, loaded: false) }
     /// `loaded`: the page had begun to show.
@@ -171,7 +188,8 @@ struct BrowserView: NSViewRepresentable {
 }
 
 /// The address bar over a Run tab's browser (the Windows client's run_browser_bar): back, forward and reload, the page's
-/// address, which can be edited and opened with Enter once the browser is up, and Open in your browser. Until the browser
+/// address, which can be edited, and opened with Enter once a page has loaded, failed or is being tried again, and Open in
+/// your browser. Until the browser
 /// starts (its Cloudflare Access token is being read) the served address shows, greyed controls around it.
 struct RunBrowserBar: View {
     var browser: Browser?
@@ -223,7 +241,7 @@ private struct LiveRunBrowserBar: View {
     var body: some View {
         let ready = browser.ready
         HStack(spacing: 2) {
-            BarIcon(symbol: "arrow.left", tip: "Back", enabled: ready && (browser.canGoBack || browser.waiting != .clear)) { browser.goBack() }
+            BarIcon(symbol: "arrow.left", tip: "Back", enabled: ready && browser.canGoBack || browser.waiting.offersPage(pageBelow: ready)) { browser.goBack() }
             BarIcon(symbol: Glyph.symbol(0xE72A), tip: "Forward", enabled: ready && browser.canGoForward) { browser.goForward() }
             BarIcon(symbol: Glyph.symbol(0xE72C), tip: "Reload the page", enabled: browser.started) { browser.reload() }
             HStack(spacing: 8) {
@@ -252,7 +270,7 @@ private struct LiveRunBrowserBar: View {
         }
     }
 
-    /// Enter opens the typed address once the browser is up; until then the address can be copied, not opened.
+    /// Enter opens the typed address once a page has loaded, failed or is being tried again; until then it can only be copied.
     private func go() {
         guard browser.started else { return }
         guard let u = browserAddress(address) else { invalid = true; NSSound.beep(); return }

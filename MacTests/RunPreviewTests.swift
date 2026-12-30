@@ -23,6 +23,7 @@ final class RunPreviewTests: XCTestCase {
         XCTAssertEqual(verdict(503), .show)
         XCTAssertEqual(verdict(503, cloudflare: true), .retry)
         XCTAssertEqual(PreviewAnswer.response(status: 503) { $0 == "cf-error-type" ? "1102" : nil }, .response(status: 503, fromCloudflare: true))
+        XCTAssertEqual(PreviewAnswer.response(status: 503) { $0 == "cf-error-origin" ? "edge" : nil }, .response(status: 503, fromCloudflare: true))
         // What Cloudflare adds to every answer it passes on says nothing.
         XCTAssertEqual(PreviewAnswer.response(status: 503) { ["server": "cloudflare", "cf-ray": "1-MIA"][$0] }, .response(status: 503, fromCloudflare: false))
     }
@@ -120,6 +121,15 @@ final class RunPreviewTests: XCTestCase {
         XCTAssertEqual(p.ended(bad, at: nil, now: start + 1005), .retry)
     }
 
+    func testARestartsReloadIsTheOnlyTryWhenTheTabIsWatchedAgain() {
+        var p = failing()
+        XCTAssertNil(p.watch(false))
+        XCTAssertEqual(p.again(now: start + 100), served + "/")
+        XCTAssertNil(p.pending)
+        XCTAssertNil(p.watch(true, now: start + 101))
+        XCTAssertEqual(p.pending, .end(start + 100 + RunPreview.tryLimit))
+    }
+
     func testALoadedPageIsNeverOpenedAgain() {
         var p = RunPreview(served: served)
         _ = p.watch(true)
@@ -140,7 +150,106 @@ final class RunPreviewTests: XCTestCase {
         XCTAssertEqual(p.ended(bad, at: "https://other.example/"), .show)
     }
 
+    // MARK: What a try asks for
+
+    func testATryOverItsOwnPageLeavesTheFragmentOut() {
+        let orders = served + "/#/orders"
+        // The page under the message may have moved to another fragment since.
+        for page in [orders, served + "/#/other", served + "/"] {
+            let next = PreviewTry(orders, over: page)
+            XCTAssertEqual(next.address, served + "/")
+            XCTAssertEqual(next.restores(on: served + "/"), "#/orders")
+            XCTAssertNil(next.restores(on: served + "/login"))
+            XCTAssertNil(next.restores(on: nil))
+        }
+        XCTAssertEqual(PreviewTry(served + "#a", over: served + "/").address, served + "/")
+        // Over another page, or none, WebKit asks the server for the whole address.
+        for page in [served + "/reports#/orders", served + "/?a=1", nil] {
+            XCTAssertEqual(PreviewTry(orders, over: page).address, orders)
+            XCTAssertNil(PreviewTry(orders, over: page).fragment)
+        }
+        XCTAssertEqual(PreviewTry(served + "/", over: served + "/").address, served + "/")
+    }
+
+    func testTheFragmentLastsThroughEveryTry() {
+        let orders = served + "/#/orders"
+        var p = RunPreview(served: served)
+        _ = p.watch(true, now: start)
+        p.navigating(to: orders, method: "GET")
+        XCTAssertEqual(p.ended(bad, at: orders, now: start), .retry)
+        for i in 1...3 {
+            let now = start + Double(i) * 5
+            XCTAssertEqual(p.due(now: now), orders)
+            p.navigating(to: served + "/", method: "GET")
+            XCTAssertEqual(p.ended(bad, at: served + "/", now: now), .retry)
+        }
+        XCTAssertEqual(p.again(now: start + 20), orders)
+        p.navigating(to: served + "/", method: "GET")
+        p.navigating(to: served + "/login", method: "GET")
+        XCTAssertEqual(p.ended(bad, at: served + "/login", now: start + 21), .retry)
+        XCTAssertEqual(p.due(now: start + 25), served + "/login")
+    }
+
+    // MARK: A try that hangs
+
+    func testAHungTryGivesItsTurnToTheNext() {
+        var p = failing()
+        XCTAssertNotNil(p.due(now: start + 4))
+        XCTAssertEqual(p.pending, .end(start + 4 + RunPreview.tryLimit))
+        XCTAssertFalse(p.drop(now: start + 10))
+        XCTAssertTrue(p.drop(now: start + 4 + RunPreview.tryLimit))
+        XCTAssertTrue(p.state.isRetrying)
+        XCTAssertEqual(p.pending, .nextTry)
+        XCTAssertNotNil(p.due(now: start + 50))
+        // Trying again by hand takes the place of the one that hangs, with the whole time ahead.
+        XCTAssertNotNil(p.again(now: start + 60))
+        XCTAssertEqual(p.pending, .end(start + 60 + RunPreview.tryLimit))
+        // The last one ends with the series.
+        XCTAssertTrue(p.drop(now: start + 60 + RunPreview.tryLimit))
+        XCTAssertNotNil(p.due(now: start + 170))
+        XCTAssertEqual(p.pending, .end(start + 60 + RunPreview.limit))
+        XCTAssertTrue(p.drop(now: start + 60 + RunPreview.limit))
+        XCTAssertEqual(p.state, .stopped(bad, .timedOut))
+    }
+
+    // MARK: What the tab shows
+
+    func testWhatShowsAndWhatCanBeReloaded() {
+        let failed = RunPreview.State.stopped(bad, .timedOut)
+        XCTAssertTrue(RunPreview.State.clear.showsPage(ready: true))
+        XCTAssertFalse(RunPreview.State.clear.showsPage(ready: false))
+        XCTAssertFalse(failed.showsPage(ready: true))
+        XCTAssertFalse(RunPreview.State.retrying(bad).showsPage(ready: true))
+        XCTAssertFalse(RunPreview.State.clear.canReload(ready: false, failed: false))
+        XCTAssertTrue(RunPreview.State.clear.canReload(ready: true, failed: false))
+        XCTAssertTrue(RunPreview.State.clear.canReload(ready: false, failed: true))
+        XCTAssertTrue(failed.canReload(ready: false, failed: false))
+        XCTAssertTrue(RunPreview.State.retrying(bad).canReload(ready: false, failed: false))
+    }
+
+    func testAMessageNamesTheConnectionsCode() {
+        let gone = PreviewAnswer.unreachable(code: URLError.Code.cannotFindHost.rawValue)
+        for state in [RunPreview.State.retrying(gone), .stopped(gone, .timedOut), .stopped(gone, .notRepeated)] {
+            XCTAssertTrue(state.message?.contains("-1003") == true)
+        }
+    }
+
     // MARK: The timer
+
+    @MainActor
+    func testTheRetrierDropsAHungTryAndOpensTheNext() async throws {
+        let retrier = PreviewRetrier(served: served, interval: 0.01, tryLimit: 0.05)
+        var opened = 0, stopped = 0
+        retrier.open = { _ in opened += 1 }
+        retrier.stop = { stopped += 1 }
+        retrier.watch(true)
+        XCTAssertFalse(retrier.ended(bad, at: served))
+        for _ in 0..<300 where opened < 3 { try await Task.sleep(nanoseconds: 10_000_000) }
+        XCTAssertGreaterThanOrEqual(opened, 3)
+        XCTAssertGreaterThanOrEqual(stopped, 2)
+        XCTAssertTrue(retrier.preview.state.isRetrying)
+        retrier.watch(false)
+    }
 
     @MainActor
     func testTheRetrierOpensTheAddressAgainUntilItAnswersOrTheTabGoes() async throws {

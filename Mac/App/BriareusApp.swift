@@ -21,6 +21,7 @@ struct BriareusApp: App {
                 .environmentObject(navigator)
                 .frame(minWidth: 420, minHeight: 360)
                 .noWritingTools()
+                .background { MainWindowReference() }
         }
         .windowStyle(.hiddenTitleBar)
         .commands { AppCommands(connected: store.connected) }
@@ -61,7 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { @MainActor in Store.shared.active = false }
         }
         center.addObserver(forName: NSWindow.didMiniaturizeNotification, object: nil, queue: .main) { _ in
-            Task { @MainActor in Store.shared.active = false }
+            Task { @MainActor in
+                Store.shared.active = NSApp.isActive && NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized && $0.canBecomeKey }
+            }
         }
         center.addObserver(forName: NSWindow.didDeminiaturizeNotification, object: nil, queue: .main) { _ in
             Task { @MainActor in Store.shared.active = NSApp.isActive }
@@ -159,7 +162,7 @@ struct MainWindow: View {
     /// time, with a back button on the detail's root. The columns are the same views in both: one hidden in a narrow window
     /// keeps its screen, as a hidden Windows pane does, so crossing the breakpoint loses nothing.
     private func columns(narrow: Bool) -> some View {
-        let showDetail = narrow && navigator.narrowShowsDetail && navigator.root != .placeholder
+        let showDetail = narrow && navigator.narrowShowsDetail && navigator.top != .placeholder
         let hideSidebar = narrow && showDetail, hideDetail = narrow && !showDetail
         // The docked shared browser takes the panel's place while it is open, and can cover the detail.
         let browserShown = !narrow && dock.session != nil
@@ -264,6 +267,7 @@ struct DetailPane: View {
 
     private var detach: PaneDetach? {
         if navigator.detached {
+            guard !DetachedWindows.shared.hasPullTab(navigator) else { return nil }
             let nav = navigator
             return PaneDetach(glyph: "rectangle.portrait.and.arrow.right", tip: "Put it back in the main window") { DetachedWindows.shared.dock(nav) }
         }

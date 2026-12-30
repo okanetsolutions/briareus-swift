@@ -1,6 +1,7 @@
-// What the two Run tabs share (a pull request's RunArea and the default branch's ProjectRunTab): the setup's log, what is
-// said while a preview does not answer, and the watch that lets it be tried again only while it is on show. The iPhone's
-// twin is App/Board/RunPieces.swift; Core's RunPreview decides.
+// What the two Run tabs share (a pull request's RunArea and the default branch's ProjectRunTab): the setup's log and what
+// is said while a preview does not answer; and the watch that lets the branch's be tried again only while it is on show
+// (a pull request's tab moves between windows, so its PullModel does that). The iPhone's twin is App/Board/RunPieces.swift;
+// Core's RunPreview decides.
 import SwiftUI
 
 /// The setup as it happens, its latest lines filling what is left of the area, as a terminal does.

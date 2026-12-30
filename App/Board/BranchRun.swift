@@ -278,7 +278,7 @@ struct BranchRunScreen: View {
                 Text(e).font(.footnote).foregroundStyle(Theme.danger).lineLimit(2).padding(.horizontal, 16).padding(.vertical, 8)
             }
             ZStack(alignment: .topLeading) {
-                if let browser, page { RunBrowserView(browser: browser).opacity(browser.showing ? 1 : 0) }
+                if let browser, page, browser.waiting == .clear { RunBrowserView(browser: browser).opacity(browser.showing ? 1 : 0) }
                 if let browser, page, browser.waiting != .clear { RunWaitingNote(browser: browser, address: model.pageURL) }
                 else if !(page && browser?.showing == true) { status }
             }

@@ -24,6 +24,8 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     /// Follows the run's page until it is up, and what the tab says meanwhile.
     private let preview: PreviewRetrier?
     @Published private(set) var waiting = RunPreview.State.clear
+    /// The try that is out, whose fragment is put back once its page is in.
+    private var trying: PreviewTry?
 
     /// `profile` names the data store, so a sign-in lasts between runs and between launches; `served` is the run's address.
     init(profile: String, access: RunWebAccess?, served: String) {
@@ -36,7 +38,7 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         self.access = access
         preview = PreviewRetrier(served: served)
         super.init()
-        preview?.changed = { [weak self] in self?.waiting = $0 }
+        preview?.changed = { [weak self] in self?.follow($0) }
         preview?.open = { [weak self] in self?.open($0) }
         preview?.stop = { [weak self] in self?.webView.stopLoading() }
         webView.navigationDelegate = self
@@ -59,28 +61,36 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
     func load(_ address: String) {
         guard let u = URL(string: address) else { error = "The address could not be opened."; return }
         requested = address
-        error = nil
+        error = nil; trying = nil
         preview?.left()
         webView.load(request(for: URLRequest(url: u)))
     }
     /// Opens an address of the run again: always a GET, with the service token a preview host needs.
     private func open(_ address: String) {
-        guard let u = URL(string: address) else { return }
+        let next = PreviewTry(address, over: webView.url?.absoluteString)
+        guard let u = URL(string: next.address) else { return }
         error = nil
+        trying = next
         webView.load(request(for: URLRequest(url: u)))
     }
     func reload() {
         if preview?.again() == true { return }
-        if webView.url == nil, let address = url ?? requested { load(address) } else { webView.reload() }
+        if webView.url == nil, let address = url ?? requested { load(address) } else { error = nil; webView.reload() }
     }
     /// Whether the page is on show, rather than the tab saying why it is not.
-    var showing: Bool { ready && waiting == .clear }
+    var showing: Bool { waiting.showsPage(ready: ready) }
     /// The Run tab is on show and serves (true), or is hidden or restarting (false), when nothing is tried again.
     func watch(_ on: Bool) { preview?.watch(on) }
-    /// There is something to reload: a page, a run that does not answer or an address that failed.
-    var started: Bool { ready || waiting != .clear || error != nil }
+    /// There is something to reload.
+    var started: Bool { waiting.canReload(ready: ready, failed: error != nil) }
     /// Back to the page still loaded under the message, giving up on the one that does not answer.
-    func showPage() { preview?.left(); webView.stopLoading() }
+    func showPage() { trying = nil; preview?.left(); webView.stopLoading() }
+    /// What the tab says changed. With a message in its place the page must take no key: a form sent from it again would go
+    /// unseen.
+    private func follow(_ state: RunPreview.State) {
+        waiting = state
+        if state != .clear { webView.endEditing(true) }
+    }
 
     private func request(for r: URLRequest) -> URLRequest {
         guard let access, let u = r.url?.absoluteString, previewAccessApplies(url: u, hostSuffix: access.hostSuffix) else { return r }
@@ -107,7 +117,13 @@ final class RunBrowser: NSObject, ObservableObject, WKNavigationDelegate, WKUIDe
         decisionHandler(.allow)
     }
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { ready = true; error = nil }
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { ready = true }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        ready = true
+        if let fragment = trying?.restores(on: webView.url?.absoluteString) {
+            webView.callAsyncJavaScript("location.replace(fragment)", arguments: ["fragment": fragment], in: nil, in: .page)
+        }
+        trying = nil
+    }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { fail(error, loaded: true) }
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { fail(error, loaded: false) }
     /// `loaded`: the page had begun to show.
@@ -160,7 +176,7 @@ struct PullRunArea: View {
                 Text(e).font(.footnote).foregroundStyle(Theme.danger).lineLimit(2).padding(.horizontal, 16).padding(.bottom, 8)
             }
             ZStack(alignment: .topLeading) {
-                if let browser, page { RunBrowserView(browser: browser).opacity(browser.showing ? 1 : 0) }
+                if let browser, page, browser.waiting == .clear { RunBrowserView(browser: browser).opacity(browser.showing ? 1 : 0) }
                 if let browser, page, browser.waiting != .clear { RunWaitingNote(browser: browser, address: model.pageURL) }
                 else if !(page && browser?.showing == true) { status }
             }
