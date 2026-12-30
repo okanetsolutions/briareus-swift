@@ -343,18 +343,68 @@ extension BoardLogicTests {
         XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: BoardPullRuns()), .offer)
         XCTAssertEqual(ErrandPill(action("review"), starting: true, runs: BoardPullRuns()), .starting)
         XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: runs), .reviewing)
-        // Only the review waits for the one that runs.
+        // Another errand does not wait for the review that runs.
         XCTAssertEqual(ErrandPill(action("fix-checks"), starting: false, runs: runs), .offer)
         XCTAssertEqual(ErrandPill(action("fix-checks"), starting: true, runs: runs), .starting)
         XCTAssertNil(ErrandPill.offer.label)
+        XCTAssertTrue(ErrandPill.reviewing.isUnderWay)
+        XCTAssertFalse(ErrandPill.starting.isUnderWay)
     }
 
-    func testOnlyAnActiveReviewCountsAsReviewing() {
+    func testImplementingFeedbackShowsUntilItEnds() {
+        let running = Session.parseList(j(#"[{"id":"a","status":"running","activity":"implement-feedback","startedOnPr":7}]"#))!
+        let runs = BoardPullRuns.byPull(running)[7]!
+        let implement = action("implement-feedback")
+        XCTAssertEqual(ErrandPill(implement, starting: false, runs: BoardPullRuns()), .offer)
+        XCTAssertEqual(ErrandPill(implement, starting: false, runs: runs), .implementing)
+        XCTAssertTrue(ErrandPill.implementing.isUnderWay)
+        XCTAssertNotNil(ErrandPill.implementing.label)
+        XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: runs), .offer)
+
+        // Its push takes the label that asked for it, and it still runs.
+        XCTAssertFalse(pull.awaitsFeedback)
+        func errands(_ runs: BoardPullRuns) -> [String] {
+            BoardPullActions(pull: pull, catalog: [], runs: runs, canManage: true, supports: { _ in true }).errands.map(\.id)
+        }
+        XCTAssertTrue(errands(runs).contains("implement-feedback"))
+        XCTAssertFalse(errands(BoardPullRuns()).contains("implement-feedback"))
+    }
+
+    func testAnErrandUnderWayIsNotSuggested() {
+        let asks = PullSummary(j(#"{"number":7,"branch":"b","labels":["feedback-given"],"recommended":"implement-feedback"}"#))!
+        func suggested(_ underWay: Set<String>) -> String? {
+            BoardPullActions(pull: asks, catalog: [], runs: BoardPullRuns(total: 1, active: 1, underWay: underWay), canManage: true,
+                             supports: { _ in true }).suggested?.id
+        }
+        XCTAssertEqual(suggested([]), "implement-feedback")
+        XCTAssertNil(suggested(["implement-feedback"]))
+        XCTAssertEqual(suggested(["review"]), "implement-feedback")
+    }
+
+    func testARunIsUnderWayUntilItEnds() {
         let sessions = Session.parseList(j(#"""
         [{"id":"a","status":"idle","activity":"review","startedOnPr":7},{"id":"b","status":"running","activity":"fix","startedOnPr":7}]
         """#))!
-        XCTAssertFalse(BoardPullRuns(sessions, number: 7).reviewing)
+        XCTAssertEqual(BoardPullRuns(sessions, number: 7).underWay, ["fix"])
         XCTAssertEqual(BoardPullRuns.byPull(sessions)[7], BoardPullRuns(sessions, number: 7))
+
+        // One that asked its user something is idle until it is answered, and then goes on.
+        let waiting = Session.parseList(j(#"""
+        [{"id":"a","status":"idle","awaitingAnswer":true,"activity":"implement-feedback","startedOnPr":7}]
+        """#))!
+        let runs = BoardPullRuns.byPull(waiting)[7]!
+        XCTAssertEqual(runs, BoardPullRuns(waiting, number: 7))
+        XCTAssertEqual(runs.active, 0)
+        XCTAssertEqual(ErrandPill(action("implement-feedback"), starting: false, runs: runs), .implementing)
+    }
+
+    func testAReviewThatLeftAQuestionIsOver() {
+        let waiting = Session.parseList(j(#"[{"id":"a","status":"idle","awaitingAnswer":true,"activity":"review","startedOnPr":7}]"#))!
+        let runs = BoardPullRuns.byPull(waiting)[7]!
+        XCTAssertEqual(ErrandPill(action("review"), starting: false, runs: runs), .offer)
+        let pushed = PullSummary(j(#"{"number":7,"branch":"b","recommended":"review"}"#))!
+        XCTAssertEqual(BoardPullActions(pull: pushed, catalog: [], runs: runs, canManage: true, supports: { _ in true }).suggested?.id,
+                       "review")
     }
 
     func testAStartedSessionJoinsTheListOnce() {

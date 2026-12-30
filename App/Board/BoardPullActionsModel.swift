@@ -20,8 +20,8 @@ final class BoardPullActionsModel: ObservableObject {
     }
 
     func rowActions(for pull: PullSummary) -> BoardPullActions {
-        BoardPullActions(pull: pull, catalog: ErrandCatalog.shared.catalog, canManage: Store.shared.canManage,
-                         supports: { Store.shared.supports($0) })
+        BoardPullActions(pull: pull, catalog: ErrandCatalog.shared.catalog, runs: runs(on: pull.number),
+                         canManage: Store.shared.canManage, supports: { Store.shared.supports($0) })
     }
 
     func checked() { errands.checked(); mergeNote = nil }
